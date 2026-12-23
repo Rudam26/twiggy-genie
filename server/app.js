@@ -32,7 +32,13 @@ app.use(
   }),
 )
 app.use(express.json({ limit: '64kb' }))
-app.get('/health', (_, res) => res.json({ ok: true, ai: groqEnabled() ? 'groq' : 'nlpjs' }))
+app.get('/health', (_, res) =>
+  res.json({
+    ok: true,
+    ai: groqEnabled() ? 'groq' : 'nlpjs',
+    ...(process.env.RENDER_GIT_COMMIT ? { commit: process.env.RENDER_GIT_COMMIT.slice(0, 7) } : {}),
+  }),
+)
 const limit = (count) =>
   rateLimit({
     windowMs: 60000,
