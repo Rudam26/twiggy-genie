@@ -1,5 +1,6 @@
-﻿import React, { useRef, useState } from 'react'
-import { X, LogOut, LocateFixed, ShieldCheck } from 'lucide-react'
+﻿import React, { useState } from 'react'
+import { X, LogOut, LocateFixed, ShieldCheck, MapPin } from 'lucide-react'
+import { MapPicker } from './MapPicker.jsx'
 export const diets = {
   veg: 'Vegetarian',
   jain: 'Jain',
@@ -42,45 +43,23 @@ export function Profile({ me, mode, close, save, logout }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [locating, setLocating] = useState(false)
-  const gpsToken = useRef(0)
+  const [mapOpen, setMapOpen] = useState(false)
   function update(fields) {
     setDraft((d) => ({ ...d, ...fields }))
   }
   function locate() {
-    if (!navigator.geolocation) return setError('Location is unavailable. Using the city centre.')
-    const id = ++gpsToken.current
+    if (!navigator.geolocation) return setError('Location is unavailable. Try Pick on map.')
     setLocating(true)
     setError('')
     navigator.geolocation.getCurrentPosition(
-      async ({ coords }) => {
-        const lat = coords.latitude
-        const lng = coords.longitude
-        const fallback = `GPS location (${lat.toFixed(4)}, ${lng.toFixed(4)})`
-        update({ lat, lng, address: fallback })
-        try {
-          const res = await fetch(
-            `/api/geocode?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`,
-            {
-              headers: { Authorization: 'Bearer ' + sessionStorage.twiggy },
-            },
-          )
-          if (res.ok && gpsToken.current === id) {
-            const { address } = await res.json()
-            if (address) {
-              setDraft((d) =>
-                d.address === fallback && d.lat === lat && d.lng === lng ? { ...d, address } : d,
-              )
-            }
-          }
-        } catch {
-          // Keep the formatted GPS coordinates if reverse geocoding is unavailable.
-        } finally {
-          if (gpsToken.current === id) setLocating(false)
-        }
+      ({ coords }) => {
+        update({ lat: coords.latitude, lng: coords.longitude })
+        setLocating(false)
+        setMapOpen(true)
       },
       () => {
-        if (gpsToken.current === id) setLocating(false)
-        setError('Could not get your location. You can still use the city centre.')
+        setLocating(false)
+        setError('Could not get your GPS location. Tap Pick on map to choose manually.')
       },
     )
   }
@@ -186,13 +165,29 @@ export function Profile({ me, mode, close, save, logout }) {
               />
             </label>
             <div className="location-line row between">
-              <small>
-                {draft.lat != null ? 'Using your GPS location' : 'ETA from city centre'}
-              </small>
-              <button className="link" type="button" onClick={locate} disabled={locating}>
-                <LocateFixed size={15} /> {locating ? 'Locating…' : 'Use GPS'}
-              </button>
+              <small>{draft.lat != null ? 'Using your map pin' : 'ETA from city centre'}</small>
+              <span className="row" style={{ gap: '12px' }}>
+                <button className="link" type="button" onClick={() => setMapOpen(true)}>
+                  <MapPin size={15} /> Pick on map
+                </button>
+                <button className="link" type="button" onClick={locate} disabled={locating}>
+                  <LocateFixed size={15} /> {locating ? 'Locating…' : 'Use GPS'}
+                </button>
+              </span>
             </div>
+            {mapOpen && (
+              <MapPicker
+                city={draft.city}
+                initialLat={draft.lat}
+                initialLng={draft.lng}
+                onCancel={() => setMapOpen(false)}
+                onConfirm={({ lat, lng, address }) => {
+                  update({ lat, lng, address })
+                  setMapOpen(false)
+                  setError('')
+                }}
+              />
+            )}
             <label>
               Diet
               <select value={draft.diet} onChange={(e) => update({ diet: e.target.value })}>

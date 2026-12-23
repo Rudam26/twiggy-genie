@@ -27,7 +27,22 @@ app.disable('x-powered-by')
 if (process.env.RENDER) app.set('trust proxy', 1)
 app.use(
   helmet({
-    contentSecurityPolicy: { directives: { 'upgrade-insecure-requests': null } },
+    contentSecurityPolicy: {
+      directives: {
+        'upgrade-insecure-requests': null,
+        'img-src': [
+          "'self'",
+          'data:',
+          'https://tile.openstreetmap.org',
+          'https://*.tile.openstreetmap.org',
+        ],
+        'connect-src': [
+          "'self'",
+          'https://nominatim.openstreetmap.org',
+          'https://api.bigdatacloud.net',
+        ],
+      },
+    },
     strictTransportSecurity: process.env.RENDER ? undefined : false,
   }),
 )

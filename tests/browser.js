@@ -31,21 +31,33 @@ try {
   await page.getByLabel('Delivery address').fill('')
   await page.context().grantPermissions(['geolocation'], { origin: url })
   await page.context().setGeolocation({ latitude: 12.9716, longitude: 77.5946 })
-  await page.route('**/api/geocode*', (route) =>
+  const pixel = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64',
+  )
+  await page.route('https://*.tile.openstreetmap.org/**', (route) =>
+    route.fulfill({ contentType: 'image/png', body: pixel }),
+  )
+  await page.route('https://nominatim.openstreetmap.org/**', (route) =>
     route.fulfill({
       contentType: 'application/json',
-      body: JSON.stringify({ address: 'MG Road, Bengaluru, Karnataka' }),
+      body: JSON.stringify({
+        address: {
+          road: 'MG Road',
+          city: 'Bengaluru',
+          state: 'Karnataka',
+          postcode: '560001',
+        },
+      }),
     }),
   )
   await click('Use GPS')
-  await page.waitForFunction(() =>
-    [...document.querySelectorAll('input')].some(
-      (i) => i.value === 'MG Road, Bengaluru, Karnataka',
-    ),
-  )
+  await page.getByLabel('Delivery location map').waitFor()
+  await visible('MG Road, Bengaluru, Karnataka, 560001')
+  await click('Use this location')
   assert.equal(
     await page.getByLabel('Delivery address').inputValue(),
-    'MG Road, Bengaluru, Karnataka',
+    'MG Road, Bengaluru, Karnataka, 560001',
   )
   await click('Peanut')
   await click('Create account')

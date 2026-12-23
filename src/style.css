@@ -1060,3 +1060,80 @@ div[role='alert'] {
 .photo7 {
   background-position: 99% center;
 }
+
+.map-picker {
+  margin: 10px 0 4px;
+  border: 1px solid #ece3d9;
+  border-radius: 14px;
+  padding: 10px;
+  background: #fffaf5;
+}
+.map-hint {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: #6b5b4e;
+}
+.map-wrap {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid #e6d8c9;
+}
+.map-canvas {
+  width: 100%;
+  height: 220px;
+  z-index: 1;
+}
+.map-gps {
+  position: absolute;
+  right: 10px;
+  bottom: 24px;
+  z-index: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 999px;
+  background: #fff;
+  color: #c43a10;
+  border: 1px solid #e6d8c9;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+}
+.twiggy-pin {
+  background: none;
+  border: none;
+}
+.map-address {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 8px 0;
+  font-size: 13px;
+  color: #2c2017;
+  line-height: 1.35;
+}
+.map-address svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #e84f1d;
+}
+.map-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.map-actions .primary {
+  flex: 1;
+  margin: 0;
+  padding: 10px 14px;
+}
+.map-cancel {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #f2ebe4;
+  color: #3f3126;
+  font-size: 14px;
+  font-weight: 500;
+}
