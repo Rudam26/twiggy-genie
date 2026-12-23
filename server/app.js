@@ -88,6 +88,35 @@ app.put('/api/profile', (req, res) => {
   forget(req.token)
   res.json(p)
 })
+const coordsSchema = z.object({
+  lat: z.coerce.number().finite().min(-90).max(90),
+  lng: z.coerce.number().finite().min(-180).max(180),
+})
+app.get('/api/geocode', limit(30), async (req, res) => {
+  const { lat, lng } = coordsSchema.parse(req.query)
+  try {
+    const url = new URL('https://nominatim.openstreetmap.org/reverse')
+    url.searchParams.set('format', 'jsonv2')
+    url.searchParams.set('lat', String(lat))
+    url.searchParams.set('lon', String(lng))
+    url.searchParams.set('zoom', '18')
+    url.searchParams.set('addressdetails', '0')
+    const r = await fetch(url, {
+      headers: {
+        'User-Agent': 'twiggy-genie/1.0 (https://github.com/Rudam26/twiggy-genie)',
+        'Accept-Language': 'en',
+      },
+      signal: AbortSignal.timeout(4000),
+    })
+    if (!r.ok) return res.json({ address: null })
+    const data = await r.json()
+    const address =
+      typeof data?.display_name === 'string' ? data.display_name.trim().slice(0, 180) : ''
+    res.json({ address: address || null })
+  } catch {
+    res.json({ address: null })
+  }
+})
 app.post('/api/group/invite', (req, res) => res.json(invite(req.uid)))
 app.post('/api/group/close', (req, res) => {
   revoke(req.uid)

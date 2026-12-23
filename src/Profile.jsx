@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react'
+﻿import React, { useRef, useState } from 'react'
 import { X, LogOut, LocateFixed, ShieldCheck } from 'lucide-react'
 export const diets = {
   veg: 'Vegetarian',
@@ -41,17 +41,47 @@ export function Profile({ me, mode, close, save, logout }) {
   const [draft, setDraft] = useState(me.profile)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [locating, setLocating] = useState(false)
+  const gpsToken = useRef(0)
   function update(fields) {
-    setDraft({ ...draft, ...fields })
+    setDraft((d) => ({ ...d, ...fields }))
   }
   function locate() {
     if (!navigator.geolocation) return setError('Location is unavailable. Using the city centre.')
+    const id = ++gpsToken.current
+    setLocating(true)
+    setError('')
     navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        update({ lat: coords.latitude, lng: coords.longitude })
-        setError('')
+      async ({ coords }) => {
+        const lat = coords.latitude
+        const lng = coords.longitude
+        const fallback = `GPS location (${lat.toFixed(4)}, ${lng.toFixed(4)})`
+        update({ lat, lng, address: fallback })
+        try {
+          const res = await fetch(
+            `/api/geocode?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`,
+            {
+              headers: { Authorization: 'Bearer ' + sessionStorage.twiggy },
+            },
+          )
+          if (res.ok && gpsToken.current === id) {
+            const { address } = await res.json()
+            if (address) {
+              setDraft((d) =>
+                d.address === fallback && d.lat === lat && d.lng === lng ? { ...d, address } : d,
+              )
+            }
+          }
+        } catch {
+          // Keep the formatted GPS coordinates if reverse geocoding is unavailable.
+        } finally {
+          if (gpsToken.current === id) setLocating(false)
+        }
       },
-      () => setError('Could not get your location. You can still use the city centre.'),
+      () => {
+        if (gpsToken.current === id) setLocating(false)
+        setError('Could not get your location. You can still use the city centre.')
+      },
     )
   }
   async function submit(e) {
@@ -148,8 +178,8 @@ export function Profile({ me, mode, close, save, logout }) {
               <small>
                 {draft.lat != null ? 'Using your GPS location' : 'ETA from city centre'}
               </small>
-              <button className="link" type="button" onClick={locate}>
-                <LocateFixed size={15} /> Use GPS
+              <button className="link" type="button" onClick={locate} disabled={locating}>
+                <LocateFixed size={15} /> {locating ? 'Locating…' : 'Use GPS'}
               </button>
             </div>
             <label>

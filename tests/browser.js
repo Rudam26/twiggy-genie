@@ -28,6 +28,25 @@ try {
   await page.getByLabel('Email').fill('ui@example.com')
   await page.getByLabel('Password').fill('ui-test-password')
   await page.getByLabel('Budget (₹)').fill('3000')
+  await page.getByLabel('Delivery address').fill('')
+  await page.context().grantPermissions(['geolocation'], { origin: url })
+  await page.context().setGeolocation({ latitude: 12.9716, longitude: 77.5946 })
+  await page.route('**/api/geocode*', (route) =>
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ address: 'MG Road, Bengaluru, Karnataka' }),
+    }),
+  )
+  await click('Use GPS')
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll('input')].some(
+      (i) => i.value === 'MG Road, Bengaluru, Karnataka',
+    ),
+  )
+  assert.equal(
+    await page.getByLabel('Delivery address').inputValue(),
+    'MG Road, Bengaluru, Karnataka',
+  )
   await click('Peanut')
   await click('Create account')
   await visible('Peanut')

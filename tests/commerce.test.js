@@ -234,3 +234,12 @@ test('exact brief, Hinglish and ephemeral exclusions', async () => {
     'refuse',
   )
 })
+test('geocode requires auth and rejects invalid coordinates', async () => {
+  const unauth = await fetch(url + '/api/geocode?lat=12.9716&lng=77.5946')
+  assert.equal(unauth.status, 401)
+  const t = await fresh()
+  const bad = await fetch(url + '/api/geocode?lat=999&lng=77.5946', {
+    headers: { Authorization: 'Bearer ' + t },
+  })
+  assert.equal(bad.status, 400)
+})
