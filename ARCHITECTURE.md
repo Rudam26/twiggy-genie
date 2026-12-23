@@ -6,7 +6,7 @@ A restaurant can suggest food. Only the customer can authorize checkout. The app
 
 ```mermaid
 flowchart TD
-  Web[React web app] -->|POST /api/chat| Genie[Genie · NLP.js + dialogue rules]
+  Web[React web app] -->|POST /api/chat| Genie[Genie · Groq tool-calling + NLP.js fallback]
   Genie -->|Official SDK client over loopback HTTP| MCP
   Other[MCP Inspector or external assistant] -->|Bearer token| MCP[POST /mcp · official SDK]
   Web -->|Cart controls| API[POST /api/tools/:name]
@@ -28,7 +28,9 @@ The three components share one Node process. That keeps one source of truth and 
 3. Resolve follow-ups against the current cart or the last set of options. A missing dish or ambiguous line triggers one question. Browse requests produce options. For an actionable request, divide the remaining budget by quantity, search and rank compatible matches by dish rating and ETA with a meal-time preference. A swap replaces a line atomically. A miss leaves the cart unchanged.
 4. Stream tool starts, result status, elapsed time, reply chunks and the final card. The browser never receives the raw Genie confirmation ID. Preview details include the address, total, ETA and dish tags.
 
-The classifier is deliberately small. It cannot interpret arbitrary conversation, and unrecognized language may lead to an imperfect recommendation. The preview gives the customer a chance to correct that. Dietary restrictions that must always apply belong in the saved profile. Extra exclusions from chat apply within that conversation. The model has no permission to change the saved profile.
+When `GROQ_API_KEY` is configured (`server/groq.js`, default model `openai/gpt-oss-120b`), natural-language turns outside explicit yes/no/cancel/usual/preview commands route through Groq's OpenAI-compatible tool-calling API over the same authenticated loopback MCP client. The LLM only receives the six safe tools (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `track_order`); `place_order` and `cancel_order` are never exposed to it. Server code also wraps every tool call to enforce ephemeral chat diet, allergen, and budget restrictions, auto-previews non-empty cart mutations before returning, and falls back to the local NLP.js classifier if Groq is unavailable or rate-limited (without double-mutating a cart if a mutation already ran).
+
+Without `GROQ_API_KEY`, the classifier is deliberately small. It cannot interpret arbitrary conversation, and unrecognized language may lead to an imperfect recommendation. The preview gives the customer a chance to correct that. Dietary restrictions that must always apply belong in the saved profile. Extra exclusions from chat apply within that conversation. The model has no permission to change the saved profile.
 
 ## Trusted boundaries
 

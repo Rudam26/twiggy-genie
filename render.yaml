@@ -11,3 +11,7 @@ services:
         value: "26.15.1"
       - key: HOST
         value: "0.0.0.0"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: "openai/gpt-oss-120b"

@@ -1,3 +1,4 @@
+import { groqEnabled, runGroq } from './groq.js'
 import { classify, parse } from './language.js'
 import { connect } from './tools.js'
 import { Problem, hash, user } from './db.js'
@@ -43,7 +44,7 @@ function suitable(d, limits) {
     !d.allergens.some((a) => limits.exclude_allergens.includes(a))
   )
 }
-async function decide(u, text, state, call, selection) {
+async function decide(u, text, state, call, selection, rawText = text, useGroq = true) {
   const p = u.profile
   const previous = state.pending
   const followup = state.followup
@@ -77,6 +78,7 @@ async function decide(u, text, state, call, selection) {
     }
     state.cap = state.diet = undefined
     state.exclude_allergens = []
+    state.history = []
     return reply(
       'placed',
       'Order placed! I’ll keep you updated here as your food makes its way to you.',
@@ -104,6 +106,7 @@ async function decide(u, text, state, call, selection) {
     await call('add_to_cart', { action: 'clear' })
     state.cap = state.diet = undefined
     state.exclude_allergens = []
+    state.history = []
     return reply('empty', 'Your cart is clear. What sounds good?')
   }
   const current = await call('view_cart')
@@ -121,6 +124,45 @@ async function decide(u, text, state, call, selection) {
       return refuse('This would exceed your budget. Try a lower priced option.')
     await call('add_to_cart', { dish_id: dish.id })
     return preview()
+  }
+  if (useGroq && groqEnabled()) {
+    const parsed = parse(text, 'None')
+    const isUsual = /\busual\b|repeat my|last meal|reorder/.test(text) || intent === 'usual'
+    const isMismatch = /\b(?:from|at) [a-z ]+ \d+\b(?!\s*min)/.test(text) && !parsed.place
+    if (!isUsual && !isMismatch) {
+      if (parsed.filters.diet) state.diet = parsed.filters.diet
+      if (parsed.cap !== undefined) state.cap = Math.min(p.budget, parsed.cap)
+      state.exclude_allergens = [
+        ...new Set([...state.exclude_allergens, ...parsed.filters.exclude_allergens]),
+      ]
+      let mutated = false
+      try {
+        const result = await runGroq({
+          user: u,
+          rawText,
+          text,
+          state,
+          call,
+          current,
+          summary,
+          suitable,
+          reply,
+          onMutate: () => {
+            mutated = true
+          },
+        })
+        return { ...result, engine: 'groq' }
+      } catch (err) {
+        console.warn('[groq fallback]', err.message)
+        if (mutated) {
+          const check = await call('view_cart')
+          return check.items.length
+            ? { ...(await preview()), engine: 'groq' }
+            : { ...reply('empty', 'Your cart is updated.'), engine: 'groq' }
+        }
+        return decide(u, text, state, call, selection, rawText, false)
+      }
+    }
   }
   const swap = /\b(swap|replace|instead|less spicy|milder|kam teekha)\b/.test(text)
   const change =
@@ -342,11 +384,10 @@ export async function chat(req, res) {
       if (result.isError) throw new Problem(result.content[0].text)
       return result.structuredContent
     }
-    const text = req.body.message
-      .trim()
-      .toLowerCase()
-      .replace(/[.!?]+$/, '')
-    const result = await decide(user(uid), text, state, call, req.body.selection)
+    const rawText = req.body.message.trim()
+    const text = rawText.toLowerCase().replace(/[.!?]+$/, '')
+    const result = await decide(user(uid), text, state, call, req.body.selection, rawText)
+    if (!result.engine) result.engine = 'nlpjs'
     for (const chunk of result.text.match(/(?:\S+\s*){1,3}/g) ?? []) {
       write({ type: 'delta', text: chunk })
       await new Promise((resolve) => setTimeout(resolve, 12))

@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 // Never expose free-form restaurant descriptions to an assistant.
 export const places = restaurants.map(({ description, ...safe }) => safe)
 const menus = new Map(places.map((r) => [r.id, dishes.filter((d) => d.restaurant_id === r.id)]))
-const items = new Map(dishes.map((d) => [d.id, d]))
+export const items = new Map(dishes.map((d) => [d.id, d]))
 function restaurant(id, p) {
   const r = places.find((r) => r.id === id && r.city === p.city)
   if (!r) throw new Problem('Restaurant unavailable in ' + p.city + '.')
