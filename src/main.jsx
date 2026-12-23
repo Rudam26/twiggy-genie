@@ -430,11 +430,10 @@ function App() {
     const listen = () =>
       stream('orders/events', { signal: controller.signal }, (data) => {
         if (controller.signal.aborted) return
-        setMe((m) => ({ ...m, ...data }))
+        setMe((m) => (data.cart.revision < m.cart.revision ? m : { ...m, ...data }))
         setMessages((ms) => {
           const preview = ms.at(-1)?.cart
-          if (!preview || JSON.stringify(preview.items) === JSON.stringify(data.cart.items))
-            return ms
+          if (!preview || data.cart.revision <= preview.revision) return ms
           return ms.map((m) => ({ ...m, stale: true }))
         })
       })

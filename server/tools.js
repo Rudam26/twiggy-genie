@@ -1,4 +1,4 @@
-﻿import { z } from 'zod'
+import { z } from 'zod'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -38,6 +38,7 @@ const dish = z.object({
   eta_minutes: integer,
 })
 const cart = z.object({
+  revision: integer,
   restaurant: restaurant.nullable(),
   items: z.array(dish.extend({ quantity: integer })),
   total: integer,

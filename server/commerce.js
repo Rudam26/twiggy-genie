@@ -113,6 +113,7 @@ export function cart(u) {
         ' budget. Change your budget in Profile or reduce the quantity.',
     )
   return {
+    revision: u.revision,
     restaurant: place,
     items: products,
     total,
@@ -149,7 +150,7 @@ export function edit(u, { dish_id, quantity = 1, action = 'add', replace_dish_id
     run('INSERT OR REPLACE INTO cart VALUES(?,?,?)', u.id, dish_id, qty)
   }
   invalidate(u.id)
-  const updated = cart(u)
+  const updated = cart(user(u.id))
   if (!updated.items.length || replace_dish_id) run('DELETE FROM invites WHERE user_id=?', u.id)
   return updated
 }

@@ -68,6 +68,8 @@ try {
   await shot('phone')
   await click('Spicy under ₹300')
   await visible('Order preview')
+  // Keep the preview open through a full SSE refresh. An unchanged cart must retain approval controls.
+  await page.waitForTimeout(1250)
   await shot('mobile-order')
   await click('Your cart')
   await page.locator('.dialog .stepper').waitFor()
