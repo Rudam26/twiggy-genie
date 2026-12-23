@@ -116,6 +116,8 @@ try {
   await page.getByText(/Nothing placed/).waitFor()
   assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth))
   await click('My profile')
+  // Simulate a server restart/expired session token before clicking Sign out.
+  run('DELETE FROM sessions')
   await click('Sign out')
   await button('Sign in').waitFor()
   assert.deepEqual(errors, [])

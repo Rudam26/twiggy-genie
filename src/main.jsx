@@ -49,7 +49,8 @@ const photos = [
 ]
 const stages = ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED']
 const statusName = (s) => display(s.toLowerCase().replaceAll('_', ' '))
-const auth = () => ({ Authorization: 'Bearer ' + sessionStorage.twiggy })
+const auth = () =>
+  sessionStorage.twiggy ? { Authorization: 'Bearer ' + sessionStorage.twiggy } : {}
 async function api(path, data, method = data ? 'POST' : 'GET') {
   const res = await fetch('/api/' + path, {
     method,
@@ -709,7 +710,12 @@ function App() {
           close={() => open('')}
           save={login}
           logout={async () => {
-            await api('logout', {})
+            try {
+              await api('logout', {})
+            } catch {
+              // Session may be expired or reset after a server restart; always finish signing out locally.
+            }
+            sessionStorage.removeItem('twiggy')
             await login('eval/token', initial)
           }}
         />

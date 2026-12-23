@@ -84,6 +84,17 @@ export function Profile({ me, mode, close, save, logout }) {
       },
     )
   }
+  async function handleLogout() {
+    setBusy(true)
+    setError('')
+    try {
+      await logout()
+    } catch (err) {
+      setError(err.message || 'Could not sign out. Please try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
   async function submit(e) {
     e.preventDefault()
     setBusy(true)
@@ -224,7 +235,7 @@ export function Profile({ me, mode, close, save, logout }) {
           {tab === 'login' ? 'Sign in' : tab === 'signup' ? 'Create account' : 'Save preferences'}
         </button>
         {tab === 'profile' && me.email && (
-          <button type="button" className="text-link" onClick={logout}>
+          <button type="button" className="text-link" disabled={busy} onClick={handleLogout}>
             <LogOut size={16} /> Sign out
           </button>
         )}
