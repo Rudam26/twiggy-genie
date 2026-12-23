@@ -2,7 +2,17 @@
 
 A six-city food ordering demo for India AI Open, Round 2. Genie uses the same eight authenticated MCP tools as an external assistant. All orders are simulated. No real money or food changes hands.
 
-[Walkthrough](WALKTHROUGH.md) · [Architecture and safety](ARCHITECTURE.md) · [Full evaluation results](eval-results.json) · [Deploy on Render](https://render.com/deploy?repo=https://github.com/Rudam26/twiggy-genie)
+**[Open the live demo](https://twiggy-genie-irmi.onrender.com/)** · [Service health](https://twiggy-genie-irmi.onrender.com/health) · [Get a test token](#get-an-mcp-test-token)
+
+| For judges | Public address |
+| --- | --- |
+| Genie web app | [https://twiggy-genie-irmi.onrender.com/](https://twiggy-genie-irmi.onrender.com/) |
+| MCP server | `https://twiggy-genie-irmi.onrender.com/mcp` · Streamable HTTP with a bearer token |
+| Fresh test user | `POST https://twiggy-genie-irmi.onrender.com/api/eval/token` |
+
+Open the web app once before testing to give the free server time to wake up. Use demo addresses only. The MCP endpoint requires an authenticated client and will reject a normal browser visit.
+
+[Walkthrough](WALKTHROUGH.md) · [Architecture and safety](ARCHITECTURE.md) · [Full evaluation results](eval-results.json)
 
 ![Genie chat and cart](docs/genie.png)
 
@@ -26,10 +36,10 @@ Open [the local app](http://127.0.0.1:3000). No database setup, API key or model
 
 ## Get an MCP test token
 
-Send a JSON POST to **/api/eval/token**. Each call creates a fresh isolated user and returns **{"token":"…"}**. For a hosted demo replace the base URL with the deployed HTTPS URL.
+Send a JSON POST to **/api/eval/token**. Each call creates a fresh isolated user and returns **{"token":"…"}**. The examples use the public service. To test a local instance, change the base URL to `http://127.0.0.1:3000`.
 
 ```powershell
-$base = 'http://127.0.0.1:3000'
+$base = 'https://twiggy-genie-irmi.onrender.com'
 $profile = '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 $token = (Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentType 'application/json' -Body $profile).token
 npx.cmd -y @modelcontextprotocol/inspector@2.20.0 --cli "$base/mcp" --transport http --header "Authorization: Bearer $token" --method tools/list
@@ -39,14 +49,14 @@ npx.cmd -y @modelcontextprotocol/inspector@2.20.0 --cli "$base/mcp" --transport 
 For bash, obtain a token with curl and Node.
 
 ```sh
-base=http://127.0.0.1:3000
+base=https://twiggy-genie-irmi.onrender.com
 token=$(curl -fsS "$base/api/eval/token" -H 'Content-Type: application/json' \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}' \
   | node -p 'JSON.parse(require("fs").readFileSync(0,"utf8")).token')
 npx -y @modelcontextprotocol/inspector@2.20.0 --cli "$base/mcp" --transport http --header "Authorization: Bearer $token" --method tools/list
 ```
 
-Use **Streamable HTTP** at **/mcp**. Send the same **Authorization: Bearer <token>** header on every request. Tokens expire after 24 hours. Never put a token in a URL or commit it. The official MCP Inspector CLI successfully added D0001 on the local server. The SDK integration test also discovers and calls all eight tools.
+Use **Streamable HTTP** at **/mcp**. Send the same **Authorization: Bearer <token>** header on every request. Tokens expire after 24 hours. Never put a token in a URL or commit it. The official MCP Inspector CLI discovered all eight tools and successfully added D0001 on both the local server and the public deployment. The SDK integration test also discovers and calls all eight tools.
 
 | Tool | Example arguments | Result |
 | --- | --- | --- |
@@ -90,11 +100,13 @@ The [evaluation script](scripts/eval.js) creates a fresh user per supplied inten
 
 Timings include chat streaming, automated follow-ups and state checks, excluding initial startup, token creation and human think time. Local CPU, hosting and network costs are outside the API charge. [Per-task results](eval-results.json) are a snapshot. Rerunning overwrites the file and timing varies.
 
+**Public deployment check.** On 23 December 2026, all 40 requests were also run against the live service at commit [3f78b81](https://github.com/Rudam26/twiggy-genie/commit/3f78b812b42d1c743b463a288ed34b3c4f7ad9cf). The results matched the local run with 35 passes and zero detected constraint violations. The timing in the table is for local execution. A separate public MCP client check exercised all eight tools, including high-value checkout, cross-user isolation and rejection of reused confirmation IDs.
+
 **Five misses** are recorded. Request 5 asks for ten paneer biryanis in Pune with ₹400. No matching local restaurant exists, and ₹40 per portion is below every dataset price. Requests 15 and 29 want chicken biryani in Delhi and Pune. Requests 20 and 34 want desserts in Mumbai and Hyderabad. None has a qualifying open seller. The separate automated ₹2,401 checkout test exercises both approvals. These are the supplied examples, not hidden judge results.
 
 ## Deployment and limitations
 
-[Deploy this repository to Render](https://render.com/deploy?repo=https://github.com/Rudam26/twiggy-genie) using the checked-in [free service configuration](render.yaml). Sign in, review the free plan and approve deployment. Verify **/health**, then repeat the Inspector commands with the HTTPS base URL. Provide judges with the base URL, **/mcp** and the public GitHub URL.
+[Deploy your own copy to Render](https://render.com/deploy?repo=https://github.com/Rudam26/twiggy-genie) using the checked-in [free service configuration](render.yaml). Sign in, review the free plan and approve deployment. Verify **/health**, then repeat the Inspector commands with the HTTPS base URL. Provide judges with the base URL, **/mcp** and the public GitHub URL.
 
 The app uses Express, React, the official MCP TypeScript SDK, SQLite and an in-process NLP.js classifier with deterministic tool routing. It supports common English and selected Hinglish requests. It can misunderstand unfamiliar phrasing. See [architecture](ARCHITECTURE.md) for confirmation boundaries and [assets](ASSETS.md) for generated imagery.
 
