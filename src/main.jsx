@@ -627,7 +627,9 @@ function App() {
               <Welcome
                 send={send}
                 profile={me.profile}
-                usual={me.orders.some((o) => o.status !== 'CANCELLED')}
+                usual={me.orders.some(
+                  (o) => o.city === me.profile.city && o.status !== 'CANCELLED',
+                )}
               />
             ) : (
               messages.map((m, i) => (
