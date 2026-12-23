@@ -113,6 +113,7 @@ test('Groq tool-calling flow runs through MCP tools and waits for explicit yes b
   assert.deepEqual(calledTools, ['view_cart', 'search_restaurants', 'add_to_cart', 'preview_order'])
   assert.equal((await api('me', null, t)).orders.length, 0)
   assert.equal(received[0].headers.authorization, 'Bearer test-groq-key')
+  assert.equal(received[0].body.reasoning_effort, 'low')
 
   const placed = await say(t, 'yes')
   assert.equal(placed.kind, 'placed')
@@ -231,6 +232,7 @@ test('falls back cleanly to NLP.js when Groq returns HTTP 429', async () => {
     'order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian',
   )
   assert.equal(result.engine, 'nlpjs')
+  assert.equal(result.fallback, 'groq_http_429')
   assert.equal(result.kind, 'preview')
   assert.ok(result.cart.total <= 300)
   assert.ok(result.cart.eta_minutes <= 30)

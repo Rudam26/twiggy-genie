@@ -160,7 +160,8 @@ async function decide(u, text, state, call, selection, rawText = text, useGroq =
             ? { ...(await preview()), engine: 'groq' }
             : { ...reply('empty', 'Your cart is updated.'), engine: 'groq' }
         }
-        return decide(u, text, state, call, selection, rawText, false)
+        const fallback = await decide(u, text, state, call, selection, rawText, false)
+        return { ...fallback, fallback: err.code || 'groq_error' }
       }
     }
   }
