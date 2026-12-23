@@ -1,0 +1,11 @@
+# Cuisine photography
+
+Generated with the built-in image generation tool. These are illustrative cuisine photos, not photographs of specific orders. The app displays parts of [the main contact sheet](public/cuisines.webp) and [the healthy and coastal photo pair](public/coastal.webp) using CSS.
+
+## Prompt
+
+Use case: photorealistic-natural. Asset: a single landscape 3:2 ratio food photography contact sheet for cuisine tiles on an Indian delivery app. Precise grid of SIX equal square photographs, three columns by two rows, no borders, no gaps, no text. Each square is its own full-bleed editorial restaurant photograph, appetizing close-up angled top view, slightly rustic, vibrant, sharp food textures, soft daylight. Top left: a brass bowl of rich orange paneer tikka masala with paneer cubes and cilantro, cream swirl, naan edge, charcoal table. Top middle: beautiful crisp rolled masala dosa on lush banana leaf, bowls of chutney and sambar, deep golden and green. Top right: a black bowl of spicy stir fried Hakka noodles with red chilli strips and spring onions, chopsticks. Bottom left: Indian street food pani puri with mint and tamarind chutney in a clay dish. Bottom middle: warm gulab jamuns in syrup with pistachio slivers in an ornate bowl. Bottom right: fragrant vegetable dum biryani with white and saffron basmati grains, caramelized onions and mint in a copper pot. Keep each subject centered in its own square. No writing, hands, labels, or watermarks.
+
+## Healthy and coastal prompt
+
+Use case: photorealistic-natural. Asset: a single wide 2:1 ratio food photography diptych for two cuisine tiles in an Indian food ordering app. Two equal square photographs side-by-side without a gap, border or labels. Each photograph is a colorful, close editorial food shot from a high angle with warm daylight, crisp texture, rustic dark background. LEFT HALF: a vibrant wholesome Indian sprouts chaat salad bowl, cucumber and tomato, pomegranate seeds, fresh mint, a lime wedge. RIGHT HALF: a traditional Indian coastal thali with golden curry in small bowls, white rice in the middle, vegetables, crispy papad, and banana leaf on brass plate. Center each meal within its own square, no hands, no people, no text or logos.

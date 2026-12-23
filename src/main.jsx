@@ -1,0 +1,724 @@
+import React, { useState, useEffect, useRef } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  ArrowUp,
+  ArrowUpRight,
+  ChevronDown,
+  ChevronRight,
+  Clock3,
+  ShoppingBag,
+  MapPin,
+  ReceiptText,
+  Mic,
+  Plus,
+  Minus,
+  IndianRupee,
+  ShieldCheck,
+  Leaf,
+  Pencil,
+  UserRound,
+  Flame,
+  Sparkles,
+  Volume2,
+  VolumeX,
+  Check,
+  LoaderCircle,
+  Trash2,
+  Utensils,
+  CircleAlert,
+  UsersRound,
+  RotateCcw,
+} from 'lucide-react'
+import '@fontsource-variable/dm-sans/index.css'
+import '@fontsource-variable/bricolage-grotesque/index.css'
+import { Genie, Bag } from './Art.jsx'
+import { Modal, Profile, initial, diets, display } from './Profile.jsx'
+import { Group } from './Group.jsx'
+import './style.css'
+
+const money = (n) => '₹' + n.toLocaleString('en-IN')
+const photos = [
+  'North Indian',
+  'South Indian',
+  'Chinese',
+  'Street Food',
+  'Desserts',
+  'Biryani',
+  'Healthy',
+  'Seafood',
+]
+const stages = ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED']
+const statusName = (s) => display(s.toLowerCase().replaceAll('_', ' '))
+const auth = () => ({ Authorization: 'Bearer ' + sessionStorage.twiggy })
+async function api(path, data, method = data ? 'POST' : 'GET') {
+  const res = await fetch('/api/' + path, {
+    method,
+    headers: { ...auth(), 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  })
+  const result = await res.json()
+  if (!res.ok) throw new Error(result.error)
+  return result
+}
+async function stream(path, options, onData) {
+  const res = await fetch('/api/' + path, {
+    headers: { ...auth(), 'Content-Type': 'application/json' },
+    ...options,
+  })
+  if (!res.ok) throw new Error((await res.json()).error)
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
+  let buffer = ''
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    const parts = (buffer + value).split('\n')
+    buffer = parts.pop()
+    for (const line of parts)
+      if (line && !line.startsWith(':')) onData(JSON.parse(line.replace(/^data: /, '')))
+  }
+}
+function Photo({ name }) {
+  const index = photos.indexOf(name)
+  return index < 0 ? <Utensils size={23} /> : <span className={'photo photo' + index} />
+}
+function Welcome({ send, profile, usual }) {
+  const hour = new Date(Date.now() + 330 * 60000).getUTCHours()
+  const moment = hour < 11 ? 'breakfast' : hour < 16 ? 'lunch' : hour < 18 ? 'a snack' : 'dinner'
+  const categories = ['North Indian', 'South Indian', 'Chinese', 'Desserts']
+  if (['Mumbai', 'Hyderabad', 'Chennai'].includes(profile.city))
+    categories.splice(
+      0,
+      4,
+      'Biryani',
+      'South Indian',
+      profile.city === 'Hyderabad' ? 'Healthy' : 'Chinese',
+      profile.city === 'Mumbai' ? 'Street Food' : 'Seafood',
+    )
+  if (profile.city === 'Delhi') categories[1] = 'Street Food'
+  return (
+    <div className="welcome">
+      <Genie />
+      <h1>
+        What are you <em>craving?</em>
+      </h1>
+      <p>Tell me what you’re in the mood for. I’ll find it for you.</p>
+      <div className="cuisines">
+        {categories.map((name) => (
+          <button key={name} onClick={() => send('Show me ' + name + ' options')}>
+            <Photo name={name} />
+            <span>
+              {name}
+              <ArrowUpRight size={16} />
+            </span>
+          </button>
+        ))}
+      </div>
+      <div className="chips">
+        <button onClick={() => send('Something spicy under ₹300')}>
+          <Flame size={17} />
+          Spicy under ₹300
+        </button>
+        <button onClick={() => send('Show me food that arrives in 30 minutes')}>
+          <Clock3 size={16} />
+          In 30 minutes
+        </button>
+        <button onClick={() => send(usual ? 'My usual' : 'Surprise me with ' + moment)}>
+          {usual ? <RotateCcw size={16} /> : <Sparkles size={16} />}{' '}
+          {usual ? 'My usual' : 'Surprise me'}
+        </button>
+      </div>
+    </div>
+  )
+}
+function Cart({ me, open, edit, send, busy, previewed }) {
+  const { cart, profile } = me
+  const count = cart.items.reduce((s, d) => s + d.quantity, 0)
+  return (
+    <aside>
+      <section className="panel cart">
+        <div className="section-title row">
+          <ShoppingBag size={21} />
+          <h2>Your cart</h2>
+          <span className="count">{count}</span>
+          {!!count && (
+            <>
+              <button className="link clear" onClick={() => open('group')}>
+                <UsersRound size={16} /> Share
+              </button>
+              <button
+                className="icon"
+                aria-label="Clear cart"
+                onClick={() => send('Clear cart')}
+                disabled={busy}
+              >
+                <Trash2 size={17} />
+              </button>
+            </>
+          )}
+        </div>
+        {!count ? (
+          <div className="empty">
+            <Bag />
+            <h3>Your cart is empty</h3>
+            <p>
+              As you chat with Genie, your
+              <br /> picks will appear here.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="cart-scroll">
+              <strong>{cart.restaurant.name}</strong>
+              <small>
+                {cart.eta_minutes} min · {cart.city}
+              </small>
+              {cart.items.map((d) => (
+                <div className="line" key={d.id}>
+                  <div className="row between">
+                    <strong>{d.name}</strong>
+                    <b>{money(d.price * d.quantity)}</b>
+                  </div>
+                  <div className="row between">
+                    <small>
+                      {d.veg_type} · Spice {d.spice_level}/5
+                    </small>
+                    <div className="stepper">
+                      <button
+                        aria-label={'Decrease ' + d.name}
+                        disabled={busy}
+                        onClick={() => edit(d, -1)}
+                      >
+                        <Minus size={14} />
+                      </button>
+                      {d.quantity}
+                      <button
+                        disabled={busy}
+                        aria-label={'Increase ' + d.name}
+                        onClick={() => edit(d, 1)}
+                      >
+                        <Plus size={14} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="checkout">
+              <div className="row between">
+                <h3>Total</h3>
+                <h3>{money(cart.total)}</h3>
+              </div>
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() => send(previewed ? 'Yes' : 'Review my cart')}
+              >
+                {previewed ? 'Yes, place order' : 'Review order'} <ChevronRight size={17} />
+              </button>
+            </div>
+          </>
+        )}
+      </section>
+      <section className="panel prefs">
+        <div className="section-title row between">
+          <h2>Preferences</h2>
+          <button className="link" onClick={() => open('profile')}>
+            <Pencil size={14} /> Edit
+          </button>
+        </div>
+        {[
+          [Leaf, 'Diet', diets[profile.diet]],
+          [ShieldCheck, 'Allergies', profile.allergens.map(display).join(', ') || 'None'],
+          [IndianRupee, 'Budget', money(profile.budget)],
+        ].map(([Icon, label, value]) => (
+          <div className="pref row" key={label}>
+            <Icon size={17} />
+            {label}
+            <b>{value}</b>
+          </div>
+        ))}
+      </section>
+    </aside>
+  )
+}
+function Order({ order, cancel }) {
+  const i = stages.indexOf(order.status)
+  return (
+    <div className="order">
+      <div className="row between">
+        <strong>{order.restaurant.name}</strong>
+        <strong>{money(order.total)}</strong>
+      </div>
+      <p>{order.items.map((d) => d.quantity + ' × ' + d.name).join(', ')}</p>
+      {i >= 0 && (
+        <div className="progress">
+          {stages.map((s, j) => (
+            <span key={s} className={i >= j ? 'reached' : ''} />
+          ))}
+        </div>
+      )}
+      <div className="row between">
+        <b>{statusName(order.status)}</b>
+        {i >= 0 && i < 2 && (
+          <button className="link" onClick={() => cancel(order.order_id)}>
+            Cancel order
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+function Message({ m, send, orders, cancel, latest, busy }) {
+  const order = orders.find((o) => o.order_id === m.order?.order_id) || m.order
+  return (
+    <div className="turn">
+      <div className="user-text">{m.question}</div>
+      <div className="answer">
+        <Genie small />
+        <div>
+          {m.tools.length > 0 && (
+            <details>
+              <summary>
+                {m.tools.length} tool {m.tools.length === 1 ? 'call' : 'calls'}{' '}
+                <ChevronDown size={14} />
+              </summary>
+              {m.tools.map((t, i) => (
+                <div key={i} className="trace">
+                  {t.ok === undefined ? (
+                    <LoaderCircle className="loading" size={14} />
+                  ) : t.ok ? (
+                    <Check size={14} />
+                  ) : (
+                    <CircleAlert size={14} />
+                  )}
+                  <code>{t.name}</code>
+                  <small>{t.ms != null ? t.ms + ' ms' : '…'}</small>
+                  {Object.keys(t.args).length > 0 && (
+                    <small>
+                      {Object.entries(t.args)
+                        .map(([k, v]) => k.replaceAll('_', ' ') + ' ' + String(v))
+                        .join(' · ')}
+                    </small>
+                  )}
+                </div>
+              ))}
+            </details>
+          )}
+          <div className="reply">
+            {m.text || <span className="thinking">Finding the right tools…</span>}
+          </div>
+          {m.choices?.map((d) => (
+            <div className="choice row" key={d.id}>
+              <Photo name={d.restaurant.cuisine} />
+              <div>
+                <strong>{d.name}</strong>
+                <small>
+                  {d.restaurant.name} · {d.eta_minutes} min · ★ {d.rating}
+                </small>
+                <small>
+                  {d.veg_type} · Spice {d.spice_level}/5{' '}
+                  {d.allergens.length ? ' · ' + d.allergens.join(', ') : ''}
+                </small>
+              </div>
+              <b>{money(d.price)}</b>
+              <button
+                className="icon"
+                aria-label={'Add ' + d.name}
+                disabled={busy}
+                onClick={() =>
+                  send('Add ' + d.name, { restaurant_id: d.restaurant_id, dish_id: d.id })
+                }
+              >
+                <Plus size={18} />
+              </button>
+            </div>
+          ))}
+          {m.cart && (
+            <div className="preview">
+              <div className="row between">
+                <strong>{m.kind === 'second' ? 'Confirm again' : 'Order preview'}</strong>
+                <b>{money(m.cart.total)}</b>
+              </div>
+              {m.cart.items.map((d) => (
+                <div key={d.id}>
+                  <p>
+                    {d.quantity} × {d.name}
+                  </p>
+                  <small>
+                    {display(d.veg_type)} · Spice {d.spice_level}/5 ·{' '}
+                    {d.allergens.length
+                      ? 'Contains ' + d.allergens.map(display).join(', ')
+                      : 'No allergens listed'}
+                  </small>
+                </div>
+              ))}
+              {latest && (
+                <div className="row">
+                  <button className="primary" disabled={busy} onClick={() => send('Yes')}>
+                    {m.kind === 'second' ? 'Yes, confirm again' : 'Yes, place order'}
+                  </button>
+                  <button className="secondary" disabled={busy} onClick={() => send('No')}>
+                    Not now
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+          {order && <Order order={order} cancel={cancel} />}
+        </div>
+      </div>
+    </div>
+  )
+}
+function App() {
+  const [me, setMe] = useState(null),
+    [modal, open] = useState(''),
+    [messages, setMessages] = useState([])
+  const [input, setInput] = useState(''),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState('')
+  const [listening, setListening] = useState(false),
+    [sound, setSound] = useState(false)
+  const [session, setSession] = useState(0)
+  const [code, setCode] = useState(location.hash.match(/^#group=([a-f0-9]{64})$/)?.[1])
+  function closeGroup() {
+    setCode(null)
+    history.replaceState(null, '', location.pathname)
+    open('')
+  }
+  const chat = useRef(null),
+    mic = useRef(null),
+    box = useRef(null)
+  const refresh = async () => setMe(await api('me'))
+  async function login(tab, p, credentials) {
+    if (tab === 'profile') {
+      await api('profile', p, 'PUT')
+    } else {
+      const data = tab === 'eval/token' ? p : { ...credentials, profile: p }
+      sessionStorage.twiggy = (await api(tab, data)).token
+    }
+    await refresh()
+    setMessages([])
+    open('')
+    setSession((n) => n + 1)
+  }
+  useEffect(() => {
+    async function init() {
+      if (sessionStorage.twiggy) {
+        try {
+          await refresh()
+          setSession(1)
+          return
+        } catch {
+          sessionStorage.removeItem('twiggy')
+        }
+      }
+      await login('eval/token', initial)
+    }
+    init().catch((e) => setError(e.message))
+    function escape(e) {
+      if (e.key === 'Escape') open('')
+    }
+    window.addEventListener('keydown', escape)
+    return () => window.removeEventListener('keydown', escape)
+  }, [])
+  useEffect(() => {
+    if (!session) return
+    if (code) open('join')
+    const controller = new AbortController()
+    let timer
+    const listen = () =>
+      stream('orders/events', { signal: controller.signal }, (data) => {
+        if (controller.signal.aborted) return
+        setMe((m) => ({ ...m, ...data }))
+        setMessages((ms) => {
+          const preview = ms.at(-1)?.cart
+          if (!preview || JSON.stringify(preview.items) === JSON.stringify(data.cart.items))
+            return ms
+          return ms.map((m) => ({ ...m, stale: true }))
+        })
+      })
+        .catch(() => {})
+        .finally(() => {
+          if (!controller.signal.aborted) timer = setTimeout(listen, 4000)
+        })
+    listen()
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+    }
+  }, [session])
+  useEffect(() => {
+    if (chat.current) chat.current.scrollTop = chat.current.scrollHeight
+  }, [messages])
+  useEffect(() => {
+    if (error) {
+      const timer = setTimeout(() => setError(''), 6000)
+      return () => clearTimeout(timer)
+    }
+  }, [error])
+  const updateLast = (fn) => setMessages((ms) => [...ms.slice(0, -1), fn(ms.at(-1))])
+  async function send(value, selection) {
+    const question = value.trim()
+    if (!question || busy) return
+    open('')
+    setBusy(true)
+    setInput('')
+    setError('')
+    setMessages((ms) => [...ms, { question, tools: [], text: '' }])
+    try {
+      await stream(
+        'chat',
+        { method: 'POST', body: JSON.stringify({ message: question, selection }) },
+        (event) => {
+          updateLast((m) => {
+            if (event.type === 'tool') return { ...m, tools: [...m.tools, event] }
+            if (event.type === 'result')
+              return { ...m, tools: [...m.tools.slice(0, -1), { ...m.tools.at(-1), ...event }] }
+            if (event.type === 'delta') return { ...m, text: m.text + event.text }
+            return { ...m, ...event }
+          })
+          if (event.type === 'done' && sound && window.speechSynthesis) {
+            speechSynthesis.cancel()
+            const say = new SpeechSynthesisUtterance(event.text)
+            say.lang = 'en-IN'
+            speechSynthesis.speak(say)
+          }
+        },
+      )
+      await refresh()
+    } catch (e) {
+      setError(e.message)
+      updateLast((m) => ({
+        ...m,
+        text: 'The connection was interrupted. Check your cart and orders before trying again.',
+      }))
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function edit(d, delta) {
+    setBusy(true)
+    try {
+      await api('tools/add_to_cart', { action: 'set', dish_id: d.id, quantity: d.quantity + delta })
+      await refresh()
+      setMessages((ms) => ms.map((m) => ({ ...m, stale: true })))
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function cancel(order_id) {
+    try {
+      await api('tools/cancel_order', { order_id })
+      await refresh()
+    } catch (e) {
+      setError(e.message)
+    }
+  }
+  async function reset() {
+    if (busy) return
+    await api('chat/reset', {})
+    setMessages([])
+    setInput('')
+    open('')
+    box.current?.focus()
+  }
+  function voice() {
+    if (listening) {
+      mic.current?.stop()
+      return
+    }
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition
+    if (!Recognition)
+      return setError('Voice input is unavailable in this browser. Try Chrome or use the keyboard.')
+    const r = new Recognition()
+    r.lang = 'en-IN'
+    r.onresult = (e) => setInput(e.results[0][0].transcript)
+    r.onerror = () => setError('Couldn’t hear you. Check microphone access and try again.')
+    r.onend = () => setListening(false)
+    mic.current = r
+    r.start()
+    setListening(true)
+  }
+  if (!me)
+    return (
+      <main className="startup">
+        <Genie />
+        {error || 'Getting Genie ready…'}
+        {error && <button onClick={() => location.reload()}>Retry</button>}
+      </main>
+    )
+  const latest = messages.at(-1)
+  const previewed = !latest?.stale && ['preview', 'second'].includes(latest?.kind)
+  const count = me.cart.items.reduce((n, d) => n + d.quantity, 0)
+  const live = me.orders.some((o) => !['CANCELLED', 'DELIVERED'].includes(o.status))
+  const cart = <Cart {...{ me, open, send, edit, busy, previewed }} />
+  return (
+    <>
+      <header>
+        <nav className="row">
+          <div className="brand row">
+            <img src="/twiggy.svg" alt="" />
+            twiggy
+          </div>
+          <button className="location row" onClick={() => open('profile')}>
+            <MapPin size={18} />
+            {me.profile.city}
+            <ChevronDown size={15} />
+          </button>
+          <div className="nav-actions row">
+            <button className="active" onClick={() => box.current?.focus()}>
+              <Sparkles size={17} />
+              Genie
+            </button>
+            <button className="orders" aria-label="Orders" onClick={() => open('orders')}>
+              <ReceiptText size={18} />
+              <span>Orders</span>
+              {live && <i />}
+            </button>
+            <button className="mobile" aria-label="Your cart" onClick={() => open('cart')}>
+              <ShoppingBag size={19} />
+              {count || null}
+            </button>
+            <button
+              className="account"
+              aria-label={me.email ? 'My profile' : 'Sign in'}
+              onClick={() => open(me.email ? 'profile' : 'login')}
+            >
+              <UserRound size={17} />
+              <span>{me.email ? me.email.split('@')[0] : 'Sign in'}</span>
+            </button>
+          </div>
+        </nav>
+      </header>
+      <main className="workspace">
+        <section className="panel chat">
+          <div className="chat-head row">
+            <Genie small />
+            <h2>Genie</h2>
+            <span className="online">
+              <i />
+              Online
+            </span>
+            <div className="grow" />
+            <button
+              className="icon speaker"
+              title={sound ? 'Mute replies' : 'Read replies aloud'}
+              aria-label="Toggle spoken replies"
+              aria-pressed={sound}
+              onClick={() => {
+                if (sound) window.speechSynthesis?.cancel()
+                setSound(!sound)
+              }}
+            >
+              {sound ? <Volume2 size={18} /> : <VolumeX size={18} />}
+            </button>
+            <button
+              className="new"
+              disabled={busy}
+              onClick={() => reset().catch((e) => setError(e.message))}
+            >
+              <Plus size={16} /> New chat
+            </button>
+          </div>
+          <div className="conversation" ref={chat} aria-live="polite">
+            {!messages.length ? (
+              <Welcome
+                send={send}
+                profile={me.profile}
+                usual={me.orders.some((o) => o.status !== 'CANCELLED')}
+              />
+            ) : (
+              messages.map((m, i) => (
+                <Message
+                  key={i}
+                  m={m}
+                  latest={i === messages.length - 1 && !m.stale}
+                  orders={me.orders}
+                  {...{ send, cancel, busy }}
+                />
+              ))
+            )}
+          </div>
+          <div className="composer-wrap">
+            <form
+              className="composer row"
+              onSubmit={(e) => {
+                e.preventDefault()
+                send(input)
+              }}
+            >
+              <input
+                ref={box}
+                aria-label="Message Genie"
+                maxLength="600"
+                placeholder={
+                  listening ? 'Listening…' : 'Ask Genie for a dish, cuisine, or craving…'
+                }
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+              />
+              <button
+                type="button"
+                className={'icon mic ' + (listening ? 'recording' : '')}
+                onClick={voice}
+                aria-label="Voice input"
+              >
+                <Mic size={21} />
+              </button>
+              <button className="send" aria-label="Send message" disabled={busy || !input.trim()}>
+                {busy ? <LoaderCircle className="loading" /> : <ArrowUp size={22} />}
+              </button>
+            </form>
+            <small className="footer">
+              <ShieldCheck size={14} /> Genie always asks before placing an order
+            </small>
+          </div>
+        </section>
+        {cart}
+      </main>
+      {(modal === 'group' || modal === 'join') && (
+        <Group
+          code={modal === 'join' ? code : null}
+          api={api}
+          close={closeGroup}
+          editProfile={() => open('profile')}
+        />
+      )}
+      {modal === 'cart' && (
+        <Modal title="Your picks" close={() => open('')}>
+          {cart}
+        </Modal>
+      )}
+      {modal === 'orders' && (
+        <Modal title="Your orders" close={() => open('')}>
+          {me.orders.length ? (
+            me.orders.map((o) => <Order key={o.order_id} order={o} cancel={cancel} />)
+          ) : (
+            <p>No orders yet. Confirm your first meal with Genie to track it here.</p>
+          )}
+        </Modal>
+      )}
+      {['profile', 'login', 'signup'].includes(modal) && (
+        <Profile
+          mode={modal}
+          me={me}
+          close={() => open('')}
+          save={login}
+          logout={async () => {
+            await api('logout', {})
+            await login('eval/token', initial)
+          }}
+        />
+      )}
+      {error && (
+        <button className="toast" role="alert" onClick={() => setError('')}>
+          {error}
+        </button>
+      )}
+    </>
+  )
+}
+createRoot(document.getElementById('root')).render(<App />)

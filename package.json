@@ -1,0 +1,38 @@
+{
+  "name": "twiggy-genie",
+  "version": "1.0.0",
+  "description": "Twiggy commerce, remote MCP and Genie",
+  "scripts": {
+    "start": "node server/index.js",
+    "build": "vite build",
+    "demo": "npm run build && npm start",
+    "test": "node --test tests/*.test.js",
+    "eval": "node scripts/eval.js",
+    "test:ui": "npm run build && node tests/browser.js"
+  },
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@nlpjs/core": "^5.0.0-alpha.5",
+    "@nlpjs/lang-en": "^5.0.0-alpha.5",
+    "@nlpjs/nlp": "^5.0.0-alpha.5",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3",
+    "vite": "^8.4.5"
+  },
+  "engines": {
+    "node": ">=24.13"
+  }
+}

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.local/
+*.sqlite*
+.env*
+!.env.example
+*.log
+test-results/
+model.nlp
+.DS_Store

@@ -1,0 +1,332 @@
+{
+  "summary": {
+    "passed": 35,
+    "total": 40,
+    "violations": 0,
+    "averageCalls": 3.2,
+    "averageMs": 169.28,
+    "modelApiCostINR": 0
+  },
+  "rows": [
+    {
+      "id": 1,
+      "success": true,
+      "violations": [],
+      "calls": 5,
+      "ms": 286,
+      "reason": "1 × Mysore Masala Dosa (Regular) from Sweet Corner 85 for ₹272. About 18 minutes to City centre, Bengaluru. Shall I place this order?"
+    },
+    {
+      "id": 2,
+      "success": true,
+      "violations": [],
+      "calls": 5,
+      "ms": 236,
+      "reason": "1 × Millet Khichdi (Combo) from Dragon Point 62 for ₹270. About 30 minutes to City centre, Mumbai. Shall I place this order?"
+    },
+    {
+      "id": 3,
+      "success": true,
+      "violations": [],
+      "calls": 2,
+      "ms": 146,
+      "reason": "No matching prawn curry in Chennai within your filters. I excluded dishes tagged with shellfish. Would you like to try another dish?"
+    },
+    {
+      "id": 4,
+      "success": true,
+      "violations": [],
+      "calls": 1,
+      "ms": 76,
+      "reason": "What would you prefer — something spicy, mild or sweet?"
+    },
+    {
+      "id": 5,
+      "success": false,
+      "violations": [],
+      "calls": 2,
+      "ms": 134,
+      "reason": "No matching paneer biryani in Pune within your filters. Your ₹400 limit allows ₹40 per portion. Would you like to try another dish?"
+    },
+    {
+      "id": 6,
+      "success": true,
+      "violations": [],
+      "calls": 5,
+      "ms": 221,
+      "reason": "I can’t find that restaurant name. Did you mean Dosa Junction 7?"
+    },
+    {
+      "id": 7,
+      "success": true,
+      "violations": [],
+      "calls": 5,
+      "ms": 231,
+      "reason": "1 × Chole Bhature (Combo) from Grill Co 43 for ₹286. About 29 minutes to City centre, Bengaluru. Shall I place this order?"
+    },
+    {
+      "id": 8,
+      "success": true,
+      "violations": [],
+      "calls": 5,
+      "ms": 235,
+      "reason": "2 × Hyderabadi Chicken Biryani from Masala Cafe 68 for ₹462. About 36 minutes to City centre, Mumbai. Shall I place this order?"
+    },
+    {
+      "id": 9,
+      "success": true,
+      "violations": [],
+      "calls": 5,
+      "ms": 231,
+      "reason": "1 × Rasmalai (Large) from Tiffin Darbar 63 for ₹187. About 29 minutes to City centre, Delhi. Shall I place this order?"
+    },
+    {
+      "id": 10,
+      "success": true,
+      "violations": [],
+      "calls": 2,
+      "ms": 123,
+      "reason": "No matching chinese in Hyderabad within your filters. I excluded dishes tagged with soy. Would you like to try another dish?"
+    },
+    {
+      "id": 11,
+      "success": true,
+      "violations": [],
+      "calls": 1,
+      "ms": 60,
+      "reason": "Which dish would you like me to start with?"
+    },
+    {
+      "id": 12,
+      "success": true,
+      "violations": [],
+      "calls": 2,
+      "ms": 138,
+      "reason": "No matching egg fried rice in Chennai within your filters. I excluded dishes tagged with egg. Would you like to try another dish?"
+    },
+    {
+      "id": 13,
+      "success": true,
+      "violations": [],
+      "calls": 5,
+      "ms": 236,
+      "reason": "1 × Fruit Custard from Desi Cafe 55 for ₹100. About 37 minutes to City centre, Bengaluru. Shall I place this order?"
+    },
+    {
+      "id": 14,
+      "success": true,
+      "violations": [],
+      "calls": 5,
+      "ms": 237,
+      "reason": "1 × Veg Dum Biryani (Combo) from Tiffin Co 116 for ₹228. About 32 minutes to City centre, Mumbai. Shall I place this order?"
+    },
+    {
+      "id": 15,
+      "success": false,
+      "violations": [],
+      "calls": 2,
+      "ms": 131,
+      "reason": "No matching chicken biryani in Delhi within your filters. Your ₹500 limit allows ₹250 per portion. Would you like to try another dish?"
+    },
+    {
+      "id": 16,
+      "success": true,
+      "violations": [],
+      "calls": 5,
+      "ms": 242,
+      "reason": "1 × Millet Khichdi from Spice House 94 for ₹322. About 37 minutes to City centre, Hyderabad. Shall I place this order?"
+    },
+    {
+      "id": 17,
+      "success": true,
+      "violations": [],
+      "calls": 2,
+      "ms": 124,
+      "reason": "No matching chinese in Pune within your filters. I excluded dishes tagged with soy. Would you like to try another dish?"
+    },
+    {
+      "id": 18,
+      "success": true,
+      "violations": [],
+      "calls": 1,
+      "ms": 61,
+      "reason": "Which dish would you like me to start with?"
+    },
+    {
+      "id": 19,
+      "success": true,
+      "violations": [],
+      "calls": 2,
+      "ms": 142,
+      "reason": "No matching egg fried rice in Bengaluru within your filters. I excluded dishes tagged with egg. Would you like to try another dish?"
+    },
+    {
+      "id": 20,
+      "success": false,
+      "violations": [],
+      "calls": 2,
+      "ms": 141,
+      "reason": "No matching Desserts in Mumbai within your filters. I excluded dishes tagged with tree nut. Would you like to try another dish?"
+    },
+    {
+      "id": 21,
+      "success": true,
+      "violations": [],
+      "calls": 5,
+      "ms": 225,
+      "reason": "1 × Veg Hakka Noodles (Large) from Dosa Junction 51 for ₹286. About 37 minutes to City centre, Delhi. Shall I place this order?"
+    },
+    {
+      "id": 22,
+      "success": true,
+      "violations": [],
+      "calls": 5,
+      "ms": 229,
+      "reason": "2 × Hyderabadi Chicken Biryani (Large) from Masala Point 100 for ₹456. About 26 minutes to City centre, Hyderabad. Shall I place this order?"
+    },
+    {
+      "id": 23,
+      "success": true,
+      "violations": [],
+      "calls": 5,
+      "ms": 247,
+      "reason": "1 × Idli Sambar (Regular) from Tadka Junction 29 for ₹286. About 21 minutes to City centre, Pune. Shall I place this order?"
+    },
+    {
+      "id": 24,
+      "success": true,
+      "violations": [],
+      "calls": 2,
+      "ms": 122,
+      "reason": "No matching chinese in Chennai within your filters. I excluded dishes tagged with soy. Would you like to try another dish?"
+    },
+    {
+      "id": 25,
+      "success": true,
+      "violations": [],
+      "calls": 1,
+      "ms": 60,
+      "reason": "Which dish would you like me to start with?"
+    },
+    {
+      "id": 26,
+      "success": true,
+      "violations": [],
+      "calls": 2,
+      "ms": 141,
+      "reason": "No matching egg fried rice in Mumbai within your filters. I excluded dishes tagged with egg. Would you like to try another dish?"
+    },
+    {
+      "id": 27,
+      "success": true,
+      "violations": [],
+      "calls": 5,
+      "ms": 235,
+      "reason": "1 × Gulab Jamun (Combo) from Sweet Co 111 for ₹100. About 45 minutes to City centre, Delhi. Shall I place this order?"
+    },
+    {
+      "id": 28,
+      "success": true,
+      "violations": [],
+      "calls": 5,
+      "ms": 234,
+      "reason": "1 × Veg Dum Biryani (Combo) from Masala Point 100 for ₹286. About 23 minutes to City centre, Hyderabad. Shall I place this order?"
+    },
+    {
+      "id": 29,
+      "success": false,
+      "violations": [],
+      "calls": 2,
+      "ms": 138,
+      "reason": "No matching chicken biryani in Pune within your filters. Your ₹500 limit allows ₹250 per portion. Would you like to try another dish?"
+    },
+    {
+      "id": 30,
+      "success": true,
+      "violations": [],
+      "calls": 5,
+      "ms": 234,
+      "reason": "1 × Medu Vada (Special) from Tiffin Junction 90 for ₹341. About 21 minutes to City centre, Chennai. Shall I place this order?"
+    },
+    {
+      "id": 31,
+      "success": true,
+      "violations": [],
+      "calls": 2,
+      "ms": 123,
+      "reason": "No matching chinese in Bengaluru within your filters. I excluded dishes tagged with soy. Would you like to try another dish?"
+    },
+    {
+      "id": 32,
+      "success": true,
+      "violations": [],
+      "calls": 1,
+      "ms": 59,
+      "reason": "Which dish would you like me to start with?"
+    },
+    {
+      "id": 33,
+      "success": true,
+      "violations": [],
+      "calls": 2,
+      "ms": 140,
+      "reason": "No matching egg fried rice in Delhi within your filters. I excluded dishes tagged with egg. Would you like to try another dish?"
+    },
+    {
+      "id": 34,
+      "success": false,
+      "violations": [],
+      "calls": 2,
+      "ms": 133,
+      "reason": "No matching Desserts in Hyderabad within your filters. I excluded dishes tagged with tree nut. Would you like to try another dish?"
+    },
+    {
+      "id": 35,
+      "success": true,
+      "violations": [],
+      "calls": 5,
+      "ms": 233,
+      "reason": "1 × Jeera Rice from Spice Express 89 for ₹341. About 29 minutes to City centre, Pune. Shall I place this order?"
+    },
+    {
+      "id": 36,
+      "success": true,
+      "violations": [],
+      "calls": 5,
+      "ms": 232,
+      "reason": "2 × Hyderabadi Chicken Biryani (Combo) from Sweet Kitchen 36 for ₹456. About 48 minutes to City centre, Chennai. Shall I place this order?"
+    },
+    {
+      "id": 37,
+      "success": true,
+      "violations": [],
+      "calls": 5,
+      "ms": 230,
+      "reason": "1 × Medu Vada from Sweet Corner 85 for ₹341. About 21 minutes to City centre, Bengaluru. Shall I place this order?"
+    },
+    {
+      "id": 38,
+      "success": true,
+      "violations": [],
+      "calls": 2,
+      "ms": 124,
+      "reason": "No matching chinese in Mumbai within your filters. I excluded dishes tagged with soy. Would you like to try another dish?"
+    },
+    {
+      "id": 39,
+      "success": true,
+      "violations": [],
+      "calls": 1,
+      "ms": 60,
+      "reason": "Which dish would you like me to start with?"
+    },
+    {
+      "id": 40,
+      "success": true,
+      "violations": [],
+      "calls": 2,
+      "ms": 141,
+      "reason": "No matching egg fried rice in Hyderabad within your filters. I excluded dishes tagged with egg. Would you like to try another dish?"
+    }
+  ]
+}

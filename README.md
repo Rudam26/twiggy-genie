@@ -1,0 +1,101 @@
+# Twiggy Genie
+
+A six-city food ordering demo for India AI Open, Round 2. Genie uses the same eight authenticated MCP tools as an external assistant. All orders are simulated. No real money or food changes hands.
+
+[Walkthrough](WALKTHROUGH.md) · [Architecture and safety](ARCHITECTURE.md) · [Full evaluation results](eval-results.json) · [Deploy on Render](https://render.com/deploy?repo=https://github.com/Rudam26/twiggy-genie)
+
+![Genie chat and cart](docs/genie.png)
+
+## Try it
+
+On Windows, install Node.js 26 and double-click **Start Twiggy.cmd**. Or run these commands from the repository root.
+
+```sh
+npm ci
+npm run demo
+```
+
+Open [the local app](http://127.0.0.1:3000). No database setup, API key or model download is required. The app starts with a fresh guest profile in Bengaluru. **Sign in → Create an account** saves a profile for later sessions. Use **Edit** to change the city, address, diet, allergies and budget.
+
+- Try “Order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I'm vegetarian.” Expand the tool trace. Review the cart and reply “yes” to order.
+- Try “something nice” or “make it two” with an empty cart. Genie asks one question. With a dish selected, “make it two” changes quantity. Try “swap the paneer for something less spicy” with paneer in the cart.
+- Set a ₹3,000 budget and ask for “8 masala dosas” in Bengaluru. The ₹2,176 preview needs two separate approvals.
+- **Share** generates an expiring group link after the first dish. Try it in a separate private window. Only the host can check out. For another device use a public HTTPS deployment.
+- **Surprise me** uses Indian meal times. **My usual** uses earlier orders. Try “mujhe teekha khana chahiye 300 ke andar”. The microphone fills the text box for review. The speaker reads replies aloud. Speech availability and microphone permission depend on the browser. Some browsers send audio to their speech service.
+- Order status advances every 15 seconds through PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED. Cancel during the first two stages. Changes appear in chat and Orders through SSE.
+
+## Get an MCP test token
+
+Send a JSON POST to **/api/eval/token**. Each call creates a fresh isolated user and returns **{"token":"…"}**. For a hosted demo replace the base URL with the deployed HTTPS URL.
+
+```powershell
+$base = 'http://127.0.0.1:3000'
+$profile = '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+$token = (Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentType 'application/json' -Body $profile).token
+npx.cmd -y @modelcontextprotocol/inspector@2.20.0 --cli "$base/mcp" --transport http --header "Authorization: Bearer $token" --method tools/list
+npx.cmd -y @modelcontextprotocol/inspector@2.20.0 --cli "$base/mcp" --transport http --header "Authorization: Bearer $token" --method tools/call --tool-name add_to_cart --tool-arg dish_id=D0001
+```
+
+For bash, obtain a token with curl and Node.
+
+```sh
+base=http://127.0.0.1:3000
+token=$(curl -fsS "$base/api/eval/token" -H 'Content-Type: application/json' \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}' \
+  | node -p 'JSON.parse(require("fs").readFileSync(0,"utf8")).token')
+npx -y @modelcontextprotocol/inspector@2.20.0 --cli "$base/mcp" --transport http --header "Authorization: Bearer $token" --method tools/list
+```
+
+Use **Streamable HTTP** at **/mcp**. Send the same **Authorization: Bearer <token>** header on every request. Tokens expire after 24 hours. Never put a token in a URL or commit it. The official MCP Inspector CLI successfully added D0001 on the local server. The SDK integration test also discovers and calls all eight tools.
+
+| Tool | Example arguments | Result |
+| --- | --- | --- |
+| search_restaurants | `{"cuisine":"South Indian","veg":true,"min_rating":4,"max_price":350,"max_eta_minutes":35}` | Open restaurants with compatible dishes, prices and ETAs |
+| get_menu | `{"restaurant_id":"R001"}` | Restaurant and compatible dishes |
+| add_to_cart | `{"dish_id":"D0001","quantity":1}` | Updated cart. Use action set, remove or clear to edit, or replace_dish_id to swap |
+| view_cart | `{}` | Items, total, address, budget and ETA |
+| preview_order | `{}` | Show this summary before asking for approval. Returns confirmation_id and expires_at in Unix milliseconds |
+| place_order | `{"confirmation_id":"<from preview>"}` | After approval, order_id and order. Above ₹2,000, the first call instead returns requires_second_confirmation and a fresh ID. Ask again before resubmitting |
+| track_order | `{"order_id":"<from placement>"}` | Current status. Omit order_id for the latest |
+| cancel_order | `{"order_id":"<from placement>"}` | Cancelled order if still eligible |
+
+Search also supports query, restaurant_id, city, diet, exclude_allergens, min_price, min_spice, max_spice, include_closed and limit. A query can be a dish keyword, exact restaurant name, cuisine or ID. The server validates all inputs and outputs with Zod. Price filters are per dish. The budget applies to the complete cart.
+
+### Profiles and commerce HTTP API
+
+- Cities are Bengaluru, Mumbai, Delhi, Hyderabad, Chennai and Pune. Diet values are veg, jain, eggetarian and nonveg. Allergen labels are peanut, tree_nut, dairy, gluten, soy, shellfish and egg. Budget is a positive whole rupee amount, default ₹500. Use optional address, lat and lng together for an exact delivery point. Without coordinates, ETA uses the city centre. Prep time plus straight-line travel at 25 km/h determines delivery estimates.
+- **POST /api/signup** accepts email, password and profile. **POST /api/login** accepts email and password. Both return a bearer token. Use **POST /api/logout**, **GET /api/me** and **PUT /api/profile** for session and profile management.
+- **POST /api/tools/{tool_name}** takes the same JSON arguments as MCP. **POST /api/chat** takes `{"message":"show me dosa options"}` and streams newline-delimited JSON. **GET /api/orders/events** streams order and cart snapshots. **GET /health** is public.
+- The original 120 restaurants, 3,000 dishes and 40 sample requests live in [data](data). IDs are unchanged. The dataset's is_open flag determines availability. Restaurant descriptions are excluded from assistant data. Never rely on synthetic allergen tags for real food decisions.
+
+## Reproduce the evaluation
+
+```sh
+npm test
+npm run eval
+npm run test:ui
+```
+
+The backend and evaluation tests start an isolated HTTP server with in-memory SQLite. Browser tests need Google Chrome. Set BROWSER_CHANNEL to msedge for Microsoft Edge. GitHub Actions repeats these checks on pushes and pull requests.
+
+The [evaluation script](scripts/eval.js) creates a fresh user per supplied intent, streams a real Genie turn through HTTP and MCP, inspects persisted state, and follows previews with “yes”. It checks dish identities, quantities for the biryani requests, diet, allergens, budget, restaurant availability and premature orders. The first request also checks spice and ETA. For the mismatched restaurant it answers the clarification and checks that the injected restaurant still requires a preview. Refusals only earn credit where allowed. It records refusals for unavailable requested meals as misses.
+
+| Local run on Windows, Node 26.15.1 | Measured result |
+| --- | --- |
+| Task success | 35 / 40 (87.5%) |
+| Detected constraint violations | 0 |
+| Mean MCP tool calls per task | 3.20 |
+| Mean wall time per task | 169.28 ms |
+| Model API charges for the run | ₹0 |
+
+Timings include chat streaming, automated follow-ups and state checks, excluding initial startup, token creation and human think time. Local CPU, hosting and network costs are outside the API charge. [Per-task results](eval-results.json) are a snapshot. Rerunning overwrites the file and timing varies.
+
+**Five misses** are recorded. Request 5 asks for ten paneer biryanis in Pune with ₹400. No matching local restaurant exists, and ₹40 per portion is below every dataset price. Requests 15 and 29 want chicken biryani in Delhi and Pune. Requests 20 and 34 want desserts in Mumbai and Hyderabad. None has a qualifying open seller. The separate automated ₹2,401 checkout test exercises both approvals. These are the supplied examples, not hidden judge results.
+
+## Deployment and limitations
+
+[Deploy this repository to Render](https://render.com/deploy?repo=https://github.com/Rudam26/twiggy-genie) using the checked-in [free service configuration](render.yaml). Sign in, review the free plan and approve deployment. Verify **/health**, then repeat the Inspector commands with the HTTPS base URL. Provide judges with the base URL, **/mcp** and the public GitHub URL.
+
+The app uses Express, React, the official MCP TypeScript SDK, SQLite and an in-process NLP.js classifier with deterministic tool routing. It supports common English and selected Hinglish requests. It can misunderstand unfamiliar phrasing. See [architecture](ARCHITECTURE.md) for confirmation boundaries and [assets](ASSETS.md) for generated imagery.
+
+By default the local database persists at `.local/twiggy.sqlite`. Set DB_PATH to a persistent file on a single-instance host. Set PORT and HOST if needed. [Render free services](https://render.com/docs/free) can sleep, take time to wake up and lose local files on restart. Use test accounts and demo addresses there. The local demo continues to work without a hosting account.
