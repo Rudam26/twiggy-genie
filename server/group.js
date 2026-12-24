@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { user, one, run, atomic, opaque, hash, Problem } from './db.js'
-import { cart, menu, edit, allowed } from './commerce.js'
+import { cart, menu, edit, allowed, limits, suitable } from './commerce.js'
 
 export function invite(id) {
   if (!cart(user(id)).items.length) throw new Problem('Choose a dish to start a group cart.')
@@ -37,8 +37,10 @@ export function join(guestId, body) {
       restaurant_id: current.restaurant.id,
       max_price: current.budget - current.total,
     })
+    const guestLimits = limits(guest.id)
     const choices = dishes.filter(
       (d) =>
+        suitable(d, guestLimits) &&
         allowed(d, guest.profile.diet) &&
         !d.allergens.some((a) => guest.profile.allergens.includes(a)),
     )

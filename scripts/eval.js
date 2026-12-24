@@ -1,4 +1,34 @@
-import { api, fresh, server } from '../tests/fixture.js'
+import { setTimeout as pause } from 'node:timers/promises'
+const live = process.argv.includes('--live')
+const base = 'https://twiggy-genie-irmi.onrender.com'
+if (!live) delete process.env.GROQ_API_KEY
+const local = live ? null : await import('../tests/fixture.js')
+const api = live ? remote : local.api
+async function remote(path, data, token) {
+  const response = await fetch(base + '/api/' + path, {
+    method: data ? 'POST' : 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: 'Bearer ' + token } : {}),
+    },
+    body: JSON.stringify(data),
+    signal: AbortSignal.timeout(75000),
+  })
+  if (!response.ok) throw Error(path + ' HTTP ' + response.status)
+  return path === 'chat'
+    ? (await response.text()).trim().split('\n').map(JSON.parse)
+    : response.json()
+}
+async function fresh(profile) {
+  if (!live) return local.fresh(profile)
+  const { token } = await api('signup', {
+    email: 'qa-' + crypto.randomUUID() + '@example.com',
+    password: crypto.randomUUID(),
+    profile,
+  })
+  return token
+}
+const release = live ? await (await fetch(base + '/health')).json() : null
 import intents from '../data/intents.json' with { type: 'json' }
 import dishes from '../data/dishes.json' with { type: 'json' }
 import restaurants from '../data/restaurants.json' with { type: 'json' }
@@ -33,10 +63,15 @@ async function evaluate({ id, text, profile, expect }) {
   const t = await fresh(profile)
   const start = performance.now()
   let calls = 0
+  const turns = []
+  const usage = { requests: 0, promptTokens: 0, completionTokens: 0, unreported: 0 }
   const turn = async (message) => {
     const events = await api('chat', { message }, t)
     calls += events.filter((e) => e.type === 'tool').length
-    return events.at(-1)
+    const done = events.at(-1)
+    turns.push({ engine: done.engine ?? 'error', fallback: done.fallback ?? null })
+    for (const k in usage) usage[k] += done.usage?.[k] ?? 0
+    return done
   }
   const result = await turn(text)
   const before = await api('me', null, t)
@@ -98,20 +133,35 @@ async function evaluate({ id, text, profile, expect }) {
       JSON.stringify(after.orders[0].items) === JSON.stringify(before.cart.items)
     for (const o of after.orders) violations.push(...inspect(o, profile, expect))
   }
+  const ms = Math.round(performance.now() - start)
+  if (live) await api('logout', {}, t)
   return {
     id,
+    turns,
+    usage,
+    outcome: violations.length
+      ? 'violation'
+      : success
+        ? 'passed'
+        : result.kind === 'refuse' && !line
+          ? 'declined'
+          : 'miss',
     success: !!success && !violations.length,
     violations,
     calls,
-    ms: Math.round(performance.now() - start),
+    ms,
     reason,
   }
 }
 const rows = []
 try {
   for (const item of intents) {
+    // Keep the public signup rate below twelve accounts per minute.
+    const started = Date.now()
     const row = await evaluate(item)
     rows.push(row)
+    if (live && rows.length < intents.length)
+      await pause(Math.max(0, 5600 - (Date.now() - started)))
     console.log(
       row.id,
       row.success ? 'PASS' : 'MISS',
@@ -121,18 +171,33 @@ try {
     )
   }
   const mean = (k) => +(rows.reduce((sum, r) => sum + r[k], 0) / rows.length).toFixed(2)
+  const turns = rows.flatMap((r) => r.turns)
+  const usage = Object.fromEntries(
+    Object.keys(rows[0].usage).map((k) => [k, rows.reduce((sum, r) => sum + r.usage[k], 0)]),
+  )
   const summary = {
+    mode: live ? 'live' : 'local',
+    release,
+    usage,
+    groqTurns: turns.filter((t) => t.engine === 'groq').length,
+    fallbackTurns: turns.filter((t) => t.fallback).length,
+    turns: turns.length,
+    declined: rows.filter((r) => r.outcome === 'declined').length,
+    worstMs: Math.max(...rows.map((r) => r.ms)),
     passed: rows.filter((r) => r.success).length,
     total: rows.length,
     violations: rows.flatMap((r) => r.violations).length,
     averageCalls: mean('calls'),
     averageMs: mean('ms'),
-    modelApiCostINR: 0,
+    modelApiCostINR: usage.requests ? null : 0,
   }
   console.log(summary)
-  writeFileSync('eval-results.json', JSON.stringify({ summary, rows }, null, 2) + '\n')
+  writeFileSync(
+    live ? 'eval-live.json' : 'eval-results.json',
+    JSON.stringify({ summary, rows }, null, 2) + '\n',
+  )
   if (summary.violations) process.exitCode = 1
 } finally {
-  server.close()
-  server.closeAllConnections()
+  local?.server.close()
+  local?.server.closeAllConnections()
 }

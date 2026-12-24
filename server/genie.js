@@ -2,7 +2,7 @@ import { groqEnabled, runGroq } from './groq.js'
 import { classify, parse } from './language.js'
 import { connect } from './tools.js'
 import { Problem, hash, user } from './db.js'
-import { history, places, allowed } from './commerce.js'
+import { history, places, suitable, limits, setLimits } from './commerce.js'
 
 const chats = new Map(),
   active = new Set()
@@ -38,12 +38,35 @@ function summary(data, again = false) {
     { cart },
   )
 }
-function suitable(d, limits) {
-  return (
-    allowed(d, limits.diet ?? 'nonveg') &&
-    !(limits.noChicken && /\bchicken\b/i.test(d.name)) &&
-    !d.allergens.some((a) => limits.exclude_allergens.includes(a))
-  )
+function normalize(text) {
+  return text
+    .toLowerCase()
+    .trim()
+    .replace(/[.!?।]+$/, '')
+    .replace(/^(?:actually[, ]+|yes[, ]+but )(?=make |change |remove |swap |replace )/, '')
+    .replace(/^(?:kal wala order dobara kar do|kal wala khana|वही ऑर्डर फिर से करो)$/, 'my usual')
+    .replace(/^(?:हाँ|हां|जी हाँ)$/, 'haan')
+    .replace(/^नहीं$/, 'nahi')
+    .replace(/(?:zyada (?:spicy|teekha) nahi(?: chahiye)?|कम तीखा|कम मसालेदार)/g, 'less spicy')
+    .replace(/तीखा|मसालेदार/g, 'spicy')
+    .replace(/मीठा/g, 'sweet')
+    .replace(/शाकाहारी/g, 'veg')
+    .replace(/(\d+) (?:रुपये |रुपए )?(?:के अंदर|से कम)/g, 'under $1')
+    .replace(/(?:dikhao|dikha do|दिखाओ)/g, 'show')
+    .replace(/(?:do logo?n? ke liye|दो लोगों के लिए)/g, 'for two')
+    .replace(/(?:kuch suggest karo|सुझाव दो)/g, 'suggest something')
+    .replace(/^do kar do$/, 'make it two')
+    .replace(/^remove (?:the )?last (?:one|item)$/, 'remove last')
+}
+function pickOption(text, choices) {
+  const key =
+    /^(?:(?:the|add|get|order|pick|choose|give me) )*(cheapest|least expensive|sabse sasta|सबसे सस्ता|fastest|quickest|highest[ -]rated|best rated)(?: one| delivery| option| dish)?(?: please)?$/.exec(
+      text,
+    )?.[1]
+  if (!key || !choices?.length) return
+  const score = (d) =>
+    /rated/.test(key) ? -d.rating : /fast|quick/.test(key) ? d.eta_minutes : d.price
+  return [...choices].sort((a, b) => score(a) - score(b))[0]
 }
 async function decide(u, text, state, call, selection, rawText = text, useGroq = true) {
   const p = u.profile
@@ -55,10 +78,15 @@ async function decide(u, text, state, call, selection, rawText = text, useGroq =
   if (yes.test(text) && followup?.review) text = 'review my cart'
   if (yes.test(text) && followup?.restaurant)
     text = 'order from ' + followup.restaurant.toLowerCase()
+  const chosen = pickOption(text, state.options)
+  if (chosen) selection = { restaurant_id: chosen.restaurant_id, dish_id: chosen.id }
   const index = ['first', 'second', 'third', 'fourth'].findIndex((n) =>
     new RegExp('^(?:the |add |get )?' + n + '(?: one)?$').test(text),
   )
-  if (index >= 0 && followup?.choices?.[index]) selection = followup.choices[index]
+  if (index >= 0 && state.options?.[index]) {
+    const d = state.options[index]
+    selection = { dish_id: d.id, restaurant_id: d.restaurant_id }
+  }
   const preview = async () => {
     const data = await call('preview_order')
     if (data.total > (state.cap ?? p.budget) || data.items.some((d) => !suitable(d, state)))
@@ -96,6 +124,12 @@ async function decide(u, text, state, call, selection, rawText = text, useGroq =
       order: await call('cancel_order', { order_id: o.order_id }),
     })
   }
+  if (
+    /^(?:hey|hi|hello|hello genie|something nice|i am hungry|i'm hungry|bhai kuch mast khane ka mann kar raha hai|bhook lagi hai)$/.test(
+      text,
+    )
+  )
+    return ask('What would you prefer — something spicy, mild or sweet?')
   const intent = await classify(text)
   if (/track|order status|where.*(food|order)|kab aayega/.test(text) || intent === 'tracking') {
     const order = await call('track_order')
@@ -113,9 +147,18 @@ async function decide(u, text, state, call, selection, rawText = text, useGroq =
     state.history = []
     return reply('empty', 'Your cart is clear. What sounds good?')
   }
+  const parsed = parse(text, 'None')
+  if (!selection) {
+    if (parsed.filters.diet) state.diet = parsed.filters.diet
+    if (parsed.cap !== undefined) state.cap = Math.min(p.budget, parsed.cap)
+    state.exclude_allergens = [
+      ...new Set([...state.exclude_allergens, ...parsed.filters.exclude_allergens]),
+    ]
+    setLimits(u.id, state)
+  }
   const current = await call('view_cart')
   if (
-    /^(checkout|preview( order)?|review( my| the)? (order|cart)|view cart|show (my )?cart|order now)$/.test(
+    /^(checkout|preview( order)?|review( my| the)? (order|cart)|view cart|what(?: is|.s) in (?:my |the )?cart|show (?:me )?(my )?cart|order now)$/.test(
       text,
     )
   )
@@ -124,12 +167,43 @@ async function decide(u, text, state, call, selection, rawText = text, useGroq =
     const { dishes } = await call('get_menu', { restaurant_id: selection.restaurant_id })
     const dish = dishes.find((d) => d.id === selection.dish_id)
     if (!dish || !suitable(dish, state)) return refuse('This dish doesn’t match your preferences.')
-    if (current.total + dish.price > (state.cap ?? p.budget))
+    const quantity =
+      selection.quantity ??
+      (state.options?.some((d) => d.id === dish.id) ? (state.optionQty ?? 1) : 1)
+    if (current.total + dish.price * quantity > (state.cap ?? p.budget))
       return refuse('This would exceed your budget. Try a lower priced option.')
-    await call('add_to_cart', { dish_id: dish.id })
+    await call('add_to_cart', { dish_id: dish.id, quantity })
     return preview()
   }
-  const swap = /\b(swap|replace|instead|less spicy|milder|kam teekha)\b/.test(text)
+  const cheaper =
+    /^(?:something cheaper(?: than that)?|(?:make it |a bit )?cheaper|isse thoda sasta(?: kuch hai)?)$/.test(
+      text,
+    )
+  const mildEdit =
+    /^(?:make (?:it|that) |something )?(?:mild|milder|less spicy|kam teekha)(?: please)?$/.test(
+      text,
+    )
+  const similar = /^(something similar|same restaurant|more like that)$/.test(text)
+  const swap =
+    /\b(swap|replace|instead)\b/.test(text) || (current.items.length > 0 && (mildEdit || cheaper))
+  if (similar || (cheaper && !swap)) {
+    const d = current.items.at(-1) ?? state.options?.[0]
+    if (!d) return ask('Which dish should I compare it with?')
+    const { dishes, restaurant } = await call('get_menu', { restaurant_id: d.restaurant_id })
+    const choices = dishes
+      .filter(
+        (x) =>
+          x.id !== d.id &&
+          (!cheaper || x.price < d.price) &&
+          x.price + current.total <= current.budget,
+      )
+      .sort((a, b) => a.price - b.price)
+      .slice(0, 4)
+      .map((x) => ({ ...x, restaurant }))
+    return choices.length
+      ? reply('options', 'Here are other picks from ' + restaurant.name + '.', { choices })
+      : refuse('No other matching dishes at this restaurant.')
+  }
   const change =
     /^(?:make (?:it|that)|change (?:it )?to|set to|quantity|double it|ek aur|do kar do)\b/.test(
       text,
@@ -142,17 +216,14 @@ async function decide(u, text, state, call, selection, rawText = text, useGroq =
     !swap &&
     !remove &&
     !followup?.qty &&
-    !followup?.restaurant
+    !followup?.restaurant &&
+    !(parsed.qty > 1) &&
+    !/\b(?:biryanis?|for two|for three)\b/.test(text) &&
+    !/^(?:spicy|mild|sweet|something mild|something spicy|something sweet|remove last)$/.test(text)
   ) {
-    const parsed = parse(text, 'None')
     const isUsual = /\busual\b|repeat my|last meal|reorder/.test(text) || intent === 'usual'
     const isMismatch = /\b(?:from|at) [a-z ]+ \d+\b(?!\s*min)/.test(text) && !parsed.place
     if (!isUsual && !isMismatch) {
-      if (parsed.filters.diet) state.diet = parsed.filters.diet
-      if (parsed.cap !== undefined) state.cap = Math.min(p.budget, parsed.cap)
-      state.exclude_allergens = [
-        ...new Set([...state.exclude_allergens, ...parsed.filters.exclude_allergens]),
-      ]
       let mutated = false
       try {
         const result = await runGroq({
@@ -160,6 +231,7 @@ async function decide(u, text, state, call, selection, rawText = text, useGroq =
           rawText,
           text,
           filters: parsed.filters,
+          usage: state.usage,
           state,
           call,
           current,
@@ -170,6 +242,16 @@ async function decide(u, text, state, call, selection, rawText = text, useGroq =
             mutated = true
           },
         })
+        if (
+          !mutated &&
+          (result.kind === 'refuse' ||
+            (result.kind === 'clarify' &&
+              /no |couldn.t find|unavailable|sorry|allerg/i.test(result.text))) &&
+          (parsed.filters.query || parsed.filters.cuisine)
+        ) {
+          const alt = await decide(u, 'show ' + text, state, call, selection, rawText, false)
+          return { ...alt, engine: 'groq' }
+        }
         return { ...result, engine: 'groq' }
       } catch (err) {
         console.warn('[groq fallback]', err.code || 'groq_error')
@@ -221,7 +303,13 @@ async function decide(u, text, state, call, selection, rawText = text, useGroq =
     source.split(/\s+/).some((w) => w.length >= 3 && d.name.toLowerCase().split(' ').includes(w)),
   )
   const line =
-    candidates.length === 1 ? candidates[0] : current.items.length === 1 ? current.items[0] : null
+    text === 'remove last'
+      ? current.items.at(-1)
+      : candidates.length === 1
+        ? candidates[0]
+        : current.items.length === 1
+          ? current.items[0]
+          : null
   if (change && !line && qty && !current.items.length) state.followup = { qty }
   if ((change || swap || remove) && !line)
     return ask(
@@ -230,7 +318,12 @@ async function decide(u, text, state, call, selection, rawText = text, useGroq =
         : 'Which dish would you like me to start with?',
     )
   if (remove) {
-    if (!candidates.length && current.items.length && !/^(remove|delete) (it|that)$/.test(text))
+    if (
+      text !== 'remove last' &&
+      !candidates.length &&
+      current.items.length &&
+      !/^(remove|delete) (it|that)$/.test(text)
+    )
       return ask('Which item in your cart should I remove?')
     const updated = await call('add_to_cart', { dish_id: line.id, action: 'remove' })
     return updated.items.length ? preview() : reply('empty', 'Removed. Your cart is empty.')
@@ -261,7 +354,9 @@ async function decide(u, text, state, call, selection, rawText = text, useGroq =
     return preview()
   }
   if (/\busual\b|repeat my|last meal|reorder/.test(text) || intent === 'usual') {
-    const last = history(u).find((o) => o.status !== 'CANCELLED' && o.city === p.city)
+    const last = history(u).find(
+      (o) => o.created_at > (p.rememberSince ?? 0) && o.status !== 'CANCELLED' && o.city === p.city,
+    )
     if (!last) return ask('No previous order in this city yet. Which cuisine do you like?')
     if (current.items.length) return ask('Your cart has items. Would you like to clear it first?')
     if (last.items.length > 1)
@@ -277,13 +372,13 @@ async function decide(u, text, state, call, selection, rawText = text, useGroq =
     return preview()
   }
   if (swap) {
-    if (/less spicy|milder|kam teekha/.test(text)) {
+    if (mildEdit || /less spicy|milder|kam teekha/.test(text)) {
       if (line.spice_level === 0) return refuse('That dish is already at the lowest spice level.')
-      f.max_spice = line.spice_level - 1
+      f.max_spice = Math.min(mildEdit ? 2 : 5, line.spice_level - 1)
       delete f.min_spice
       if (target === text) delete f.query
     }
-    if (target === text && !f.query && f.max_spice === undefined)
+    if (!cheaper && target === text && !f.query && f.max_spice === undefined)
       return ask('What would you like instead?')
   }
   const quantity = qty ?? followup?.qty ?? (swap ? line.quantity : 1)
@@ -302,12 +397,14 @@ async function decide(u, text, state, call, selection, rawText = text, useGroq =
     f.max_eta_minutes ||
     f.min_rating ||
     cap ||
-    /surprise|recommend|suggest|breakfast|lunch|dinner|snack/.test(text)
-  if (!hasPreference) return ask('What would you prefer — something spicy, mild or sweet?')
+    /surprise|recommend|suggest|breakfast|lunch|dinner|snack|dikhao/.test(text) ||
+    (/\bshow\b/.test(text) && !!cap)
+  if (!hasPreference && !cheaper)
+    return ask('What would you prefer — something spicy, mild or sweet?')
   const remaining = budget - current.total + (swap ? line.price * line.quantity : 0)
   if (remaining < quantity)
     return refuse('You’ve reached your budget. Remove an item or update your limit.')
-  f.max_price = Math.floor(remaining / quantity)
+  f.max_price = Math.min(Math.floor(remaining / quantity), cheaper ? line.price - 1 : Infinity)
   if (current.restaurant && (!swap || current.items.length > 1)) {
     if (f.restaurant_id && f.restaurant_id !== current.restaurant.id)
       return refuse('Your cart is from another restaurant. Clear it before switching.')
@@ -339,16 +436,27 @@ async function decide(u, text, state, call, selection, rawText = text, useGroq =
       quantity > 1
         ? ' Your ' + money(budget) + ' limit allows ' + money(f.max_price) + ' per portion.'
         : ''
-    return refuse(
-      'No matching ' +
-        what +
-        ' in ' +
-        p.city +
-        ' within your filters.' +
-        note +
-        limit +
-        ' Would you like to try another dish?',
-    )
+    const message = 'No matching ' + what + ' in ' + p.city + ' within your filters.' + note + limit
+    if (!swap && (f.query || f.cuisine) && !place) {
+      const { restaurants: others } = await call('search_restaurants', {
+        ...f,
+        query: undefined,
+        cuisine: undefined,
+      })
+      const alternatives = unique(
+        others.flatMap(({ matches, ...restaurant }) => matches.map((d) => ({ ...d, restaurant }))),
+      ).slice(0, 3)
+      if (alternatives.length)
+        return reply(
+          'refuse',
+          message +
+            ' Would you like one of these alternatives' +
+            (quantity > 1 ? ' for ' + quantity + ' portions' : '') +
+            '?',
+          { choices: alternatives, optionQty: quantity },
+        )
+    }
+    return refuse(message + ' Would you like to try another dish?')
   }
   if (
     !swap &&
@@ -377,7 +485,12 @@ export async function chat(req, res) {
   let client
   const write = (event) => res.write(JSON.stringify(event) + '\n')
   try {
-    const state = chats.get(key) ?? { exclude_allergens: [] }
+    const state = chats.get(key) ?? {}
+    delete state.cap
+    delete state.diet
+    delete state.noChicken
+    Object.assign(state, limits(uid))
+    state.usage = { requests: 0, promptTokens: 0, completionTokens: 0, unreported: 0 }
     // A page reload or lost stream can leave a server preview that the customer cannot see.
     if (req.body.previewVisible === false) delete state.pending
     state.updated = Date.now()
@@ -403,8 +516,18 @@ export async function chat(req, res) {
       return result.structuredContent
     }
     const rawText = req.body.message.trim()
-    const text = rawText.toLowerCase().replace(/[.!?]+$/, '')
+    const text = normalize(rawText)
     const result = await decide(user(uid), text, state, call, req.body.selection, rawText)
+    if (result.kind === 'clarify' && /spicy, mild or sweet/.test(result.text))
+      result.quick = ['Something spicy', 'Something mild', 'Something sweet']
+    if (result.choices) {
+      state.options = result.choices
+      state.optionQty = result.optionQty ?? 1
+    } else if (['preview', 'placed', 'empty'].includes(result.kind)) {
+      delete state.options
+      delete state.optionQty
+    }
+    result.usage = state.usage
     if (!result.engine) result.engine = 'nlpjs'
     for (const chunk of result.text.match(/(?:\S+\s*){1,3}/g) ?? []) {
       write({ type: 'delta', text: chunk })

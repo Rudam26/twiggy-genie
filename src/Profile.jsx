@@ -45,6 +45,8 @@ export function Modal({ title, close, children }) {
   )
 }
 export function Profile({ me, mode, close, save, logout, pending }) {
+  const [showPassword, reveal] = useState(false)
+  const [strength, setStrength] = useState('')
   const [tab, setTab] = useState(mode)
   const [draft, setDraft] = useState(me.profile)
   const [error, setError] = useState('')
@@ -113,13 +115,28 @@ export function Profile({ me, mode, close, save, logout, pending }) {
               <input
                 name="password"
                 required
-                type="password"
+                type={showPassword ? 'text' : 'password'}
+                onChange={(e) =>
+                  setStrength(
+                    e.target.value.length < 8
+                      ? 'Use at least 8 characters'
+                      : e.target.value.length < 12
+                        ? 'Longer is stronger. Try 12 or more characters.'
+                        : 'Good length. Use a unique passphrase.',
+                  )
+                }
                 minLength={8}
                 maxLength={128}
                 placeholder="At least 8 characters"
                 autoComplete={tab === 'login' ? 'current-password' : 'new-password'}
               />
             </label>
+            <div className="row between password-help">
+              <small>{tab === 'signup' && strength}</small>
+              <button type="button" className="link" onClick={() => reveal(!showPassword)}>
+                {showPassword ? 'Hide' : 'Show'} password
+              </button>
+            </div>
             <small>
               {tab === 'login'
                 ? 'Signing in opens your saved cart and orders.'
@@ -130,6 +147,41 @@ export function Profile({ me, mode, close, save, logout, pending }) {
         {tab !== 'login' && (
           <>
             {me.email && <p>{me.email}</p>}
+            <label>
+              Display name (optional)
+              <input
+                value={draft.displayName ?? ''}
+                maxLength={40}
+                placeholder="How should we greet you?"
+                onChange={(e) => update({ displayName: e.target.value })}
+              />
+            </label>
+            {!!draft.saved?.length && (
+              <div className="row address-book">
+                {draft.saved.map((a) => (
+                  <span className="row" key={a.label}>
+                    <button
+                      type="button"
+                      className="link"
+                      onClick={() =>
+                        update({ city: a.city, address: a.address, lat: a.lat, lng: a.lng })
+                      }
+                    >
+                      {a.label} · {a.city}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={'Forget ' + a.label}
+                      onClick={() =>
+                        update({ saved: draft.saved.filter((x) => x.label !== a.label) })
+                      }
+                    >
+                      <X size={14} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
             <div className="fields">
               <label>
                 City
@@ -193,6 +245,32 @@ export function Profile({ me, mode, close, save, logout, pending }) {
             ) : (
               <small>ETA from city centre</small>
             )}
+            <div className="row address-book">
+              {['Home', 'Work'].map((label) => (
+                <button
+                  key={label}
+                  type="button"
+                  disabled={!draft.address.trim()}
+                  className="link"
+                  onClick={() =>
+                    update({
+                      saved: [
+                        ...(draft.saved ?? []).filter((x) => x.label !== label),
+                        {
+                          label,
+                          city: draft.city,
+                          address: draft.address,
+                          lat: draft.lat,
+                          lng: draft.lng,
+                        },
+                      ],
+                    })
+                  }
+                >
+                  {draft.saved?.some((a) => a.label === label) ? 'Update' : 'Save as'} {label}
+                </button>
+              ))}
+            </div>
             <label>
               Diet
               <select value={draft.diet} onChange={(e) => update({ diet: e.target.value })}>
@@ -230,6 +308,62 @@ export function Profile({ me, mode, close, save, logout, pending }) {
             </small>
           </>
         )}
+        {tab === 'profile' && (
+          <details className="memory">
+            <summary>Preference memory</summary>
+            <small>
+              Suggestions use recent orders in this city. Clearing memory keeps your receipts and
+              saved favourites.
+            </small>
+            {(() => {
+              const orders = me.orders.filter(
+                (o) =>
+                  o.created_at > (draft.rememberSince ?? 0) &&
+                  o.status !== 'CANCELLED' &&
+                  o.city === draft.city,
+              )
+              if (!orders.length) return <small>No remembered meals in this city.</small>
+              const top = (fields) =>
+                [...new Set(fields)].sort(
+                  (a, b) =>
+                    fields.filter((f) => f === b).length - fields.filter((f) => f === a).length,
+                )[0]
+              return (
+                <>
+                  <p>
+                    {top(orders.map((o) => o.restaurant.name))} ·{' '}
+                    {top(orders.map((o) => o.restaurant.cuisine))}
+                  </p>
+                  <small>
+                    Average spend ₹
+                    {Math.round(orders.reduce((s, o) => s + o.total, 0) / orders.length)} · Typical
+                    spice {top(orders.flatMap((o) => o.items.map((d) => d.spice_level)))}/5 ·
+                    Usually{' '}
+                    {top(
+                      orders.map((o) => {
+                        const h = new Date(o.created_at + 330 * 60000).getUTCHours()
+                        return h < 11
+                          ? 'breakfast'
+                          : h < 16
+                            ? 'lunch'
+                            : h < 18
+                              ? 'snacks'
+                              : 'dinner'
+                      }),
+                    )}
+                  </small>
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => update({ rememberSince: Date.now() })}
+                  >
+                    Clear preference memory
+                  </button>
+                </>
+              )
+            })()}
+          </details>
+        )}
         {error && <div role="alert">{error}</div>}
         <button className="primary" disabled={busy || pending}>
           {busy
@@ -251,6 +385,7 @@ export function Profile({ me, mode, close, save, logout, pending }) {
             className="text-link"
             disabled={busy}
             onClick={() => {
+              reveal(false)
               setTab(tab === 'login' ? 'signup' : 'login')
               setError('')
             }}

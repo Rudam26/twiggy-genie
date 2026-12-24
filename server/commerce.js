@@ -25,6 +25,35 @@ export function allowed(d, diet) {
   if (diet === 'eggetarian') return d.veg_type !== 'nonveg'
   return diet === 'nonveg' || d.veg_type === 'veg'
 }
+export function limits(id) {
+  return JSON.parse(
+    one('SELECT rules FROM cart_limits WHERE user_id=?', id)?.rules ?? '{"exclude_allergens":[]}',
+  )
+}
+export function setLimits(id, { cap, diet, noChicken, exclude_allergens = [] } = {}) {
+  const rules = JSON.stringify({ cap, diet, noChicken, exclude_allergens })
+  if (JSON.stringify(limits(id)) === rules) return
+  run('INSERT OR REPLACE INTO cart_limits VALUES(?,?)', id, rules)
+  run('DELETE FROM confirmations WHERE user_id=?', id)
+}
+export function suitable(d, rules) {
+  return (
+    allowed(d, rules.diet ?? 'nonveg') &&
+    !(rules.noChicken && /\bchicken\b/i.test(d.name)) &&
+    !d.allergens.some((a) => rules.exclude_allergens.includes(a))
+  )
+}
+function guard(u, snapshot) {
+  const rules = limits(u.id)
+  if (snapshot.total > rules.cap)
+    throw new Problem(
+      'That exceeds your ₹' + rules.cap + ' chat budget. Reduce quantity or start a new chat.',
+    )
+  if (snapshot.items.some((d) => !suitable(d, rules)))
+    throw new Problem(
+      'This conflicts with your chat diet or allergies. Remove the item or start a new chat.',
+    )
+}
 function checkDish(d, p) {
   if (!d) throw new Problem('Unknown dish.')
   const r = restaurant(d.restaurant_id, p)
@@ -34,7 +63,7 @@ function checkDish(d, p) {
   if (conflict) throw new Problem('Blocked. This dish contains ' + conflict + '.')
   return r
 }
-function matches(r, p, f) {
+function matches(r, p, f, rules) {
   const minutes = travel(r, p)
   const q = f.query?.toLowerCase().trim() || ''
   // "Biryani Express 31" serves desserts. A dish query must never match a shop name by accident.
@@ -42,6 +71,8 @@ function matches(r, p, f) {
   return menus.get(r.id).flatMap((d) => {
     const eta_minutes = d.prep_minutes + minutes
     if (
+      !suitable(d, rules) ||
+      d.price > rules.cap ||
       !allowed(d, p.diet) ||
       (f.veg && !allowed(d, 'veg')) ||
       !allowed(d, f.diet ?? 'nonveg') ||
@@ -61,6 +92,7 @@ export function search(u, f) {
   const p = u.profile
   if (f.city && f.city.toLowerCase() !== p.city.toLowerCase())
     throw new Problem('Change your delivery city in your profile first.')
+  const rules = limits(u.id)
   const restaurants = places
     .flatMap((r) => {
       if (
@@ -71,7 +103,7 @@ export function search(u, f) {
         (f.restaurant_id && f.restaurant_id !== r.id)
       )
         return []
-      const ds = matches(r, p, f).sort(
+      const ds = matches(r, p, f, rules).sort(
         (a, b) => b.rating - a.rating || a.eta_minutes - b.eta_minutes,
       )
       if (!ds.length) return []
@@ -89,7 +121,7 @@ export function search(u, f) {
 }
 export function menu(u, f) {
   const r = restaurant(f.restaurant_id, u.profile)
-  return { restaurant: r, dishes: matches(r, u.profile, f) }
+  return { restaurant: r, dishes: matches(r, u.profile, f, limits(u.id)) }
 }
 export function cart(u) {
   const lines = all('SELECT * FROM cart WHERE user_id=? ORDER BY rowid', u.id)
@@ -118,14 +150,24 @@ export function cart(u) {
     items: products,
     total,
     eta_minutes,
-    budget: u.profile.budget,
+    budget: Math.min(u.profile.budget, limits(u.id).cap ?? Infinity),
     address: u.profile.address,
     city: u.profile.city,
   }
 }
 export function edit(u, { dish_id, quantity = 1, action = 'add', replace_dish_id }) {
-  if (action === 'clear') run('DELETE FROM cart WHERE user_id=?', u.id)
-  else if (action === 'remove' || (action === 'set' && quantity === 0)) {
+  const reducing =
+    action === 'remove' ||
+    action === 'clear' ||
+    (action === 'set' &&
+      !replace_dish_id &&
+      quantity <=
+        (one('SELECT quantity FROM cart WHERE user_id=? AND dish_id=?', u.id, dish_id ?? '')
+          ?.quantity ?? 0))
+  if (action === 'clear') {
+    setLimits(u.id)
+    run('DELETE FROM cart WHERE user_id=?', u.id)
+  } else if (action === 'remove' || (action === 'set' && quantity === 0)) {
     if (!run('DELETE FROM cart WHERE user_id=? AND dish_id=?', u.id, dish_id).changes)
       throw new Problem('Dish not in cart.')
   } else {
@@ -151,11 +193,13 @@ export function edit(u, { dish_id, quantity = 1, action = 'add', replace_dish_id
   }
   invalidate(u.id)
   const updated = cart(user(u.id))
+  if (!reducing) guard(u, updated)
   if (!updated.items.length || replace_dish_id) run('DELETE FROM invites WHERE user_id=?', u.id)
   return updated
 }
 export function preview(u, second = false) {
   const snapshot = cart(u)
+  guard(u, snapshot)
   if (!snapshot.items.length) throw new Problem('Your cart is empty.')
   const confirmation_id = opaque(),
     expires_at = Date.now() + 300000
@@ -184,6 +228,7 @@ export function place(u, f) {
   )
   if (!c) throw new Problem('Invalid, used or expired confirmation. Preview the cart again.')
   const snapshot = cart(u)
+  guard(u, snapshot)
   if (!snapshot.items.length) throw new Problem('Your cart is empty.')
   if (snapshot.total > 2000 && !c.second)
     return {
@@ -198,7 +243,10 @@ export function place(u, f) {
     id,
     u.id,
     Date.now(),
-    JSON.stringify(snapshot),
+    JSON.stringify({
+      ...snapshot,
+      destination: u.profile.lat == null ? centers[u.profile.city] : [u.profile.lat, u.profile.lng],
+    }),
   )
   edit(u, { action: 'clear' })
   const order = track(u, { order_id: id })

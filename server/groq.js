@@ -134,9 +134,6 @@ function sanitizeArgs(name, rawArgs, u, state, latestCart, suitable, constraints
     if (!suitable(dish, state)) {
       throw new Problem('Blocked by the user’s diet or allergen restrictions in this chat.')
     }
-    if (!menu(u, { restaurant_id: r.id, ...constraints }).dishes.some((d) => d.id === dish.id)) {
-      throw new Problem('This dish does not match the requested spice level or delivery time.')
-    }
     const existing = latestCart.items.find((d) => d.id === args.dish_id)
     const replaced = args.replace_dish_id
       ? latestCart.items.find((d) => d.id === args.replace_dish_id)
@@ -153,13 +150,20 @@ function sanitizeArgs(name, rawArgs, u, state, latestCart, suitable, constraints
         `₹${projected} exceeds the user’s ₹${budget} limit. Reduce the quantity or choose a lower priced dish.`,
       )
     }
+    if (!menu(u, { restaurant_id: r.id, ...constraints }).dishes.some((d) => d.id === dish.id)) {
+      throw new Problem(
+        'This dish does not match the requested dish, spice level or delivery time.',
+      )
+    }
     return args
   }
 
   return args
 }
 
-async function callGroq(messages) {
+async function callGroq(messages, usage) {
+  usage.requests++
+  usage.unreported++
   const apiKey = process.env.GROQ_API_KEY?.trim()
   const model = groqModel()
   const body = {
@@ -187,6 +191,11 @@ async function callGroq(messages) {
     throw err
   }
   const data = await res.json()
+  if (data.usage?.prompt_tokens != null && data.usage?.completion_tokens != null) {
+    usage.promptTokens += data.usage.prompt_tokens
+    usage.completionTokens += data.usage.completion_tokens
+    usage.unreported--
+  }
   const message = data?.choices?.[0]?.message
   if (!message) {
     const err = new Error('Groq returned an empty response.')
@@ -201,6 +210,7 @@ export async function runGroq({
   rawText,
   text,
   filters,
+  usage,
   state,
   call,
   current,
@@ -213,7 +223,7 @@ export async function runGroq({
     /\b(show|browse|options|find|list|suggest|recommend|recommendations|menu|explore|ideas|picks)\b/i
 
   const constraints = {}
-  for (const key of ['max_eta_minutes', 'min_spice', 'max_spice']) {
+  for (const key of ['max_eta_minutes', 'min_spice', 'max_spice', 'query']) {
     if (filters[key] !== undefined) constraints[key] = filters[key]
   }
   const budget = state.cap ?? u.profile.budget
@@ -232,7 +242,7 @@ export async function runGroq({
   let finalText = ''
 
   for (let step = 0; step < MAX_STEPS; step++) {
-    const assistant = await callGroq(messages)
+    const assistant = await callGroq(messages, usage)
     const toolCalls = Array.isArray(assistant.tool_calls) ? assistant.tool_calls : []
     messages.push({
       role: 'assistant',
@@ -264,6 +274,11 @@ export async function runGroq({
         const parsed = tc?.function?.arguments ? JSON.parse(tc.function.arguments) : {}
         if (name === 'add_to_cart' && browsePattern.test(text))
           throw new Problem('Only show options. Do not edit the cart.')
+        if (name === 'add_to_cart' && filters.cuisine) {
+          const restaurant = places.find((r) => r.id === items.get(parsed.dish_id)?.restaurant_id)
+          if (restaurant?.cuisine.toLowerCase() !== filters.cuisine.toLowerCase())
+            throw new Problem('Please ask before substituting a different cuisine.')
+        }
         const safeArgs = sanitizeArgs(name, parsed, u, state, latestCart, suitable, constraints)
         const result = await call(name, safeArgs)
         if (name === 'add_to_cart') {

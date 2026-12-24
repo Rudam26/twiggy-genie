@@ -34,6 +34,9 @@ import '@fontsource-variable/bricolage-grotesque/index.css'
 import { Genie, Bag } from './Art.jsx'
 import { Modal, Profile, initial, diets, display } from './Profile.jsx'
 import { Group } from './Group.jsx'
+import { Explore } from './Explore.jsx'
+import { Delivery } from './Delivery.jsx'
+import { Compass } from 'lucide-react'
 import './style.css'
 
 const money = (n) => '₹' + n.toLocaleString('en-IN')
@@ -113,7 +116,10 @@ function Welcome({ send, profile, usual }) {
       <h1>
         What are you <em>craving?</em>
       </h1>
-      <p>Tell me what you’re in the mood for. I’ll find it for you.</p>
+      <p>
+        {profile.displayName ? profile.displayName + ', tell' : 'Tell'} me what you’re in the mood
+        for. I’ll find it for you.
+      </p>
       <div className="cuisines">
         {categories.map((name) => (
           <button key={name} onClick={() => send('Show me ' + name + ' options')}>
@@ -241,7 +247,11 @@ function Cart({ me, open, edit, send, busy, previewed }) {
         {[
           [Leaf, 'Diet', diets[profile.diet]],
           [ShieldCheck, 'Allergies', profile.allergens.map(display).join(', ') || 'None'],
-          [IndianRupee, 'Budget', money(profile.budget)],
+          [
+            IndianRupee,
+            cart.budget < profile.budget ? 'Chat budget' : 'Budget',
+            money(cart.budget),
+          ],
         ].map(([Icon, label, value]) => (
           <div className="pref row" key={label}>
             <Icon size={17} />
@@ -253,7 +263,7 @@ function Cart({ me, open, edit, send, busy, previewed }) {
     </aside>
   )
 }
-function Order({ order, cancel }) {
+function Order({ order, cancel, track, reorder }) {
   const i = stages.indexOf(order.status)
   return (
     <div className="order">
@@ -271,6 +281,16 @@ function Order({ order, cancel }) {
       )}
       <div className="row between">
         <b>{statusName(order.status)}</b>
+        {track && i >= 0 && (
+          <button className="link" onClick={() => track(order.order_id)}>
+            Track delivery
+          </button>
+        )}
+        {reorder && (
+          <button className="link" onClick={() => reorder(order.order_id)}>
+            Reorder
+          </button>
+        )}
         {i >= 0 && i < 2 && (
           <button className="link" onClick={() => cancel(order.order_id)}>
             Cancel order
@@ -280,7 +300,7 @@ function Order({ order, cancel }) {
     </div>
   )
 }
-function Message({ m, send, orders, cancel, latest, busy }) {
+function Message({ m, send, orders, cancel, latest, busy, track }) {
   const order = orders.find((o) => o.order_id === m.order?.order_id) || m.order
   return (
     <div className="turn">
@@ -319,11 +339,23 @@ function Message({ m, send, orders, cancel, latest, busy }) {
           <div className="reply">
             {m.text || <span className="thinking">Finding the right tools…</span>}
           </div>
+          {latest && m.quick && (
+            <div className="row quick">
+              {m.quick.map((q) => (
+                <button key={q} disabled={busy} className="secondary" onClick={() => send(q)}>
+                  {q}
+                </button>
+              ))}
+            </div>
+          )}
           {m.choices?.map((d) => (
             <div className="choice row" key={d.id}>
               <Photo name={d.restaurant.cuisine} />
               <div>
-                <strong>{d.name}</strong>
+                <strong>
+                  {m.optionQty > 1 ? m.optionQty + ' × ' : ''}
+                  {d.name}
+                </strong>
                 <small>
                   {d.restaurant.name} · {d.eta_minutes} min · ★ {d.rating}
                 </small>
@@ -332,13 +364,17 @@ function Message({ m, send, orders, cancel, latest, busy }) {
                   {d.allergens.length ? ' · ' + d.allergens.join(', ') : ''}
                 </small>
               </div>
-              <b>{money(d.price)}</b>
+              <b>{money(d.price * (m.optionQty ?? 1))}</b>
               <button
                 className="icon"
                 aria-label={'Add ' + d.name}
                 disabled={busy}
                 onClick={() =>
-                  send('Add ' + d.name, { restaurant_id: d.restaurant_id, dish_id: d.id })
+                  send('Add ' + (m.optionQty > 1 ? m.optionQty + ' × ' : '') + d.name, {
+                    restaurant_id: d.restaurant_id,
+                    dish_id: d.id,
+                    quantity: m.optionQty ?? 1,
+                  })
                 }
               >
                 <Plus size={18} />
@@ -376,7 +412,7 @@ function Message({ m, send, orders, cancel, latest, busy }) {
               )}
             </div>
           )}
-          {order && <Order order={order} cancel={cancel} />}
+          {order && <Order order={order} cancel={cancel} track={track} />}
         </div>
       </div>
     </div>
@@ -514,6 +550,26 @@ function Workspace({ account, logout }) {
     [error, setError] = useState('')
   const [listening, setListening] = useState(false),
     [sound, setSound] = useState(false)
+  const [language, setLanguage] = useState('en-IN')
+  const [tracked, setTracked] = useState('')
+  const delivery = me.orders.find((o) => o.order_id === tracked)
+  function track(id) {
+    setTracked(id)
+    open('tracking')
+  }
+  async function reorder(order_id) {
+    if (busy) return
+    setBusy(true)
+    try {
+      await api('reorder', { order_id })
+      await refresh()
+      await send('Review my cart')
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
   const [session, setSession] = useState(0)
   const [code, setCode] = useState(location.hash.match(/^#group=([a-f0-9]{64})$/)?.[1])
   function closeGroup() {
@@ -649,6 +705,7 @@ function Workspace({ account, logout }) {
     try {
       await api('chat/reset', {})
       setMessages([])
+      await refresh()
       open('')
     } finally {
       setBusy(false)
@@ -665,10 +722,12 @@ function Workspace({ account, logout }) {
     setError('')
     try {
       const r = new Recognition()
-      r.lang = 'en-IN'
+      r.lang = language
+      r.interimResults = true
+      const before = input.trim()
       r.onresult = (e) => {
         const transcript = e.results[0][0].transcript.trim()
-        setInput((draft) => [draft.trim(), transcript].filter(Boolean).join(' ').slice(0, 600))
+        setInput([before, transcript].filter(Boolean).join(' ').slice(0, 600))
         box.current?.focus()
       }
       r.onerror = (e) => {
@@ -718,6 +777,10 @@ function Workspace({ account, logout }) {
               <Sparkles size={17} />
               Genie
             </button>
+            <button className="explore-nav" aria-label="Explore" onClick={() => open('explore')}>
+              <Compass size={19} />
+              <span>Explore</span>
+            </button>
             <button className="orders" aria-label="Orders" onClick={() => open('orders')}>
               <ReceiptText size={18} />
               <span>Orders</span>
@@ -729,7 +792,7 @@ function Workspace({ account, logout }) {
             </button>
             <button className="account" aria-label="My profile" onClick={() => open('profile')}>
               <UserRound size={17} />
-              <span>{me.email.split('@')[0]}</span>
+              <span>{me.profile.displayName || me.email.split('@')[0]}</span>
             </button>
           </div>
         </nav>
@@ -770,7 +833,10 @@ function Workspace({ account, logout }) {
                 send={send}
                 profile={me.profile}
                 usual={me.orders.some(
-                  (o) => o.city === me.profile.city && o.status !== 'CANCELLED',
+                  (o) =>
+                    o.created_at > (me.profile.rememberSince ?? 0) &&
+                    o.city === me.profile.city &&
+                    o.status !== 'CANCELLED',
                 )}
               />
             ) : (
@@ -780,7 +846,7 @@ function Workspace({ account, logout }) {
                   m={m}
                   latest={i === messages.length - 1 && !m.stale}
                   orders={me.orders}
-                  {...{ send, cancel, busy }}
+                  {...{ send, cancel, busy, track }}
                 />
               ))
             )}
@@ -805,6 +871,16 @@ function Workspace({ account, logout }) {
               />
               <button
                 type="button"
+                className="lang"
+                disabled={listening}
+                aria-label="Voice language"
+                title="Switch English / Hindi"
+                onClick={() => setLanguage(language === 'en-IN' ? 'hi-IN' : 'en-IN')}
+              >
+                {language === 'en-IN' ? 'EN' : 'हिं'}
+              </button>
+              <button
+                type="button"
                 className={'icon mic ' + (listening ? 'recording' : '')}
                 onClick={voice}
                 aria-label="Voice input"
@@ -823,7 +899,15 @@ function Workspace({ account, logout }) {
               </button>
             </form>
             <small className="footer">
-              <ShieldCheck size={14} /> Genie always asks before placing an order
+              {listening ? (
+                <span role="status">
+                  Listening in {language === 'en-IN' ? 'English' : 'Hindi'} · Tap the mic to stop
+                </span>
+              ) : (
+                <>
+                  <ShieldCheck size={14} /> Genie always asks before placing an order
+                </>
+              )}
             </small>
           </div>
         </section>
@@ -842,10 +926,26 @@ function Workspace({ account, logout }) {
           {cart}
         </Modal>
       )}
+      {modal === 'explore' && (
+        <Explore
+          me={me}
+          api={api}
+          Photo={Photo}
+          busy={busy}
+          send={send}
+          close={() => open('')}
+          onSave={(favourites) => setMe((m) => ({ ...m, profile: { ...m.profile, favourites } }))}
+        />
+      )}
+      {modal === 'tracking' && delivery && (
+        <Delivery order={delivery} close={() => open('orders')} />
+      )}
       {modal === 'orders' && (
         <Modal title="Your orders" close={() => open('')}>
           {me.orders.length ? (
-            me.orders.map((o) => <Order key={o.order_id} order={o} cancel={cancel} />)
+            me.orders.map((o) => (
+              <Order key={o.order_id} order={o} cancel={cancel} track={track} reorder={reorder} />
+            ))
           ) : (
             <p>No orders yet. Confirm your first meal with Genie to track it here.</p>
           )}

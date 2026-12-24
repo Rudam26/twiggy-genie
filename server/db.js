@@ -29,6 +29,26 @@ export const profileSchema = z
     diet,
     allergens: z.array(allergens).max(7).default([]),
     budget: z.number().int().positive().max(100000).default(500),
+    displayName: z.string().trim().max(40).optional(),
+    saved: z
+      .array(
+        z
+          .object({
+            label: z.enum(['Home', 'Work']),
+            city: z.enum(Object.keys(centers)),
+            address: z.string().trim().min(1).max(180),
+            lat: z.number().min(-90).max(90).optional(),
+            lng: z.number().min(-180).max(180).optional(),
+          })
+          .refine((a) => (a.lat === undefined) === (a.lng === undefined)),
+      )
+      .max(2)
+      .optional(),
+    favourites: z
+      .array(z.string().regex(/^(D\d{4}|R\d{3})$/))
+      .max(250)
+      .optional(),
+    rememberSince: z.number().int().nonnegative().optional(),
     address: z.string().trim().min(1).max(180).default('City centre'),
     lat: z.number().min(-90).max(90).optional(),
     lng: z.number().min(-180).max(180).optional(),
@@ -53,6 +73,8 @@ CREATE TABLE IF NOT EXISTS users(
  id INTEGER PRIMARY KEY,email TEXT UNIQUE,password TEXT,profile TEXT NOT NULL, revision INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS sessions(
  digest TEXT PRIMARY KEY, user_id INTEGER REFERENCES users ON DELETE CASCADE,expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS cart_limits(
+ user_id INTEGER PRIMARY KEY REFERENCES users ON DELETE CASCADE, rules TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS cart(
  user_id INTEGER REFERENCES users ON DELETE CASCADE,dish_id TEXT,quantity INTEGER CHECK(quantity BETWEEN 1 AND 50),
  PRIMARY KEY(user_id,dish_id));

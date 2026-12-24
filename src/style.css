@@ -1241,3 +1241,170 @@ div[role='alert'] {
   font-size: 14px;
   font-weight: 500;
 }
+
+.finder {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  border: 1px solid var(--line);
+  padding: 12px;
+  border-radius: 14px;
+  margin: 14px 0 10px;
+  color: var(--muted);
+}
+.finder input {
+  border: 0;
+  font: inherit;
+  background: none;
+  min-width: 0;
+  flex: 1;
+}
+.browse-controls {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr auto;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.browse-controls select,
+.browse-controls button {
+  margin: 0;
+  min-width: 0;
+  padding: 9px 6px;
+  font-size: 13px;
+  border-radius: 10px;
+}
+.heart[aria-pressed='true'],
+.add-dish,
+.lang {
+  color: #cb3911;
+  background: #fff1e9;
+}
+.add-dish:disabled {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+.listing {
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+  gap: 6px;
+}
+.listing strong {
+  font-size: 15px;
+  display: block;
+  margin-bottom: 4px;
+}
+.listing small {
+  font-size: 12px;
+}
+.restaurant-pick {
+  justify-content: start;
+  text-align: left;
+  flex: 1;
+  gap: 12px;
+}
+.restaurant-pick .photo {
+  width: 58px;
+  height: 64px;
+  border-radius: 12px;
+  flex-shrink: 0;
+}
+.restaurant-pick small {
+  font-weight: 400;
+}
+.dialog:has(.finder) {
+  width: min(540px, 100%);
+}
+.forecast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px;
+  background: #fff3e7;
+  border-radius: 12px;
+  margin: 10px 0;
+}
+.forecast button {
+  font-size: 13px;
+  color: #92340b;
+  text-align: left;
+}
+.forecast a {
+  font-size: 11px;
+  color: #805d48;
+  white-space: nowrap;
+}
+.delivery {
+  border-radius: 15px;
+  margin-bottom: 16px;
+}
+.password-help .link {
+  white-space: nowrap;
+  margin-top: 9px;
+}
+.password-help small {
+  font-size: 12px;
+}
+.address-book,
+.quick {
+  margin-top: 12px;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.address-book span {
+  padding: 8px;
+  background: #fff3ea;
+  border-radius: 10px;
+}
+.address-book button:disabled {
+  color: var(--muted);
+}
+.memory {
+  margin: 14px 0;
+  line-height: 1.7;
+}
+.memory summary {
+  font-size: 14px;
+  font-weight: 600;
+  color: #bf3c14;
+}
+.lang {
+  font-size: 11px;
+  border-radius: 7px;
+  height: 27px;
+  min-width: 29px;
+}
+.order .row {
+  flex-wrap: wrap;
+}
+@media (max-width: 620px) {
+  .explore-nav span {
+    display: none;
+  }
+  .nav-actions {
+    gap: 0;
+  }
+  nav.row {
+    gap: 4px;
+    padding-inline: 10px;
+  }
+  .composer.row {
+    gap: 3px;
+  }
+  .browse-controls select,
+  .browse-controls button {
+    font-size: 12px;
+  }
+}
+@media (max-width: 390px) {
+  .brand.row {
+    font-size: 0;
+    gap: 0;
+  }
+  .location.row {
+    margin-left: 4px;
+  }
+  .listing small {
+    font-size: 11px;
+  }
+}

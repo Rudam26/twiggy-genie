@@ -8,6 +8,8 @@
     "demo": "npm run build && npm start",
     "test": "node --test tests/*.test.js",
     "eval": "node scripts/eval.js",
+    "eval:live": "node scripts/eval.js --live",
+    "test:regression": "node scripts/regression.js",
     "test:ui": "npm run build && node tests/browser.js"
   },
   "type": "module",
