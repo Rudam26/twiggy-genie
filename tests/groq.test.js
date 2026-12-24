@@ -382,3 +382,19 @@ test('strips diet and allergen modifier words when Groq puts them in query', asy
   assert.equal(r.cart.items[0].jain_friendly, true)
   assert.ok(!r.cart.items[0].allergens.includes('gluten'))
 })
+
+test('concrete filtered requests recover when Groq asks an unnecessary question', async () => {
+  handler = (_req, res) =>
+    replyMessage(res, {
+      role: 'assistant',
+      content: 'What kind of dessert are you craving—something fruity, creamy, or chocolatey?',
+    })
+  const t = await fresh({ city: 'Delhi', diet: 'veg', allergens: ['tree_nut'], budget: 500 })
+  const r = await say(t, 'a dessert under 150')
+  assert.equal(r.engine, 'nlpjs')
+  assert.equal(r.fallback, 'groq_clarify')
+  assert.equal(r.kind, 'preview')
+  assert.ok(r.cart.total <= 150)
+  assert.equal(r.cart.restaurant.cuisine, 'Desserts')
+  assert.ok(!r.cart.items[0].allergens.includes('tree_nut'))
+})

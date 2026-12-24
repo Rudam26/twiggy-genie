@@ -265,6 +265,33 @@ async function decide(u, text, state, call, selection, rawText = text, useGroq =
           const alt = await decide(u, 'show ' + text, state, call, selection, rawText, false)
           return { ...alt, engine: 'groq' }
         }
+        const hasConcreteFilter = Boolean(
+          parsed.filters.query ||
+          parsed.filters.cuisine ||
+          parsed.filters.diet ||
+          parsed.filters.exclude_allergens.length ||
+          parsed.filters.min_spice ||
+          parsed.filters.max_spice !== undefined ||
+          parsed.filters.max_eta_minutes ||
+          parsed.filters.min_rating ||
+          parsed.cap !== undefined,
+        )
+        if (
+          !mutated &&
+          result.kind === 'clarify' &&
+          !result.choices?.length &&
+          hasConcreteFilter &&
+          !/\b(?:show|browse|options|find|list|suggest|recommend|menu|explore|ideas)\b/.test(
+            text,
+          ) &&
+          !/^(?:i am|i'm|i’m|no |without |allergic |avoid |exclude |bina )/.test(text) &&
+          !/no |couldn.t find|unavailable|sorry|allerg|exceeds|over your|limit|blocked|ignore/i.test(
+            result.text,
+          )
+        ) {
+          const direct = await decide(u, text, state, call, selection, rawText, false)
+          if (direct.kind === 'preview') return { ...direct, fallback: 'groq_clarify' }
+        }
         return { ...result, engine: 'groq' }
       } catch (err) {
         console.warn('[groq fallback]', err.code || 'groq_error')
