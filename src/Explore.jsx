@@ -4,6 +4,26 @@ import { Modal, display } from './Profile.jsx'
 import { CITY_CENTERS } from './MapPicker.jsx'
 import L from 'leaflet'
 
+async function cityWeather(city, api) {
+  const weather = await api('weather')
+  if (weather) return weather
+  // Shared hosting can exhaust a provider's IP quota. Retry once using the city centre.
+  const [lat, lng] = CITY_CENTERS[city]
+  const url =
+    'https://api.open-meteo.com/v1/forecast?latitude=' +
+    lat +
+    '&longitude=' +
+    lng +
+    '&current=temperature_2m,precipitation'
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(4500),
+    referrerPolicy: 'no-referrer',
+  })
+  if (!response.ok) return null
+  const { current } = await response.json()
+  if (!Number.isFinite(current?.temperature_2m)) return null
+  return { temperature: Math.round(current.temperature_2m), wet: current.precipitation > 0 }
+}
 export function Explore({ me, api, close, send, Photo, onSave, busy }) {
   const [rows, setRows] = useState(null)
   const [filter, setFilter] = useState('')
@@ -20,7 +40,7 @@ export function Explore({ me, api, close, send, Photo, onSave, busy }) {
     api('explore')
       .then(setRows)
       .catch((e) => setError(e.message))
-    api('weather')
+    cityWeather(p.city, api)
       .then(setWeather)
       .catch(() => {})
   }, [])

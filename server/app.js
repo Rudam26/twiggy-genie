@@ -43,6 +43,7 @@ app.use(
           "'self'",
           'https://nominatim.openstreetmap.org',
           'https://api.bigdatacloud.net',
+          'https://api.open-meteo.com',
         ],
       },
     },

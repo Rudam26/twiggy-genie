@@ -4,16 +4,20 @@ const base = 'https://twiggy-genie-irmi.onrender.com'
 if (!live) delete process.env.GROQ_API_KEY
 const local = live ? null : await import('../tests/fixture.js')
 const api = live ? remote : local.api
-async function remote(path, data, token) {
+async function remote(path, data, token, retry = true) {
   const response = await fetch(base + '/api/' + path, {
     method: data ? 'POST' : 'GET',
     headers: {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: 'Bearer ' + token } : {}),
     },
-    body: JSON.stringify(data),
+    body: data ? JSON.stringify(data) : undefined,
     signal: AbortSignal.timeout(75000),
   })
+  if (retry && path === 'signup' && response.status === 429) {
+    await pause(1000 * (Number(response.headers.get('retry-after')) || 60) + 500)
+    return remote(path, data, token, false)
+  }
   if (!response.ok) throw Error(path + ' HTTP ' + response.status)
   return path === 'chat'
     ? (await response.text()).trim().split('\n').map(JSON.parse)

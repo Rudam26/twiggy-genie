@@ -2,7 +2,7 @@ import { groqEnabled, runGroq } from './groq.js'
 import { classify, parse } from './language.js'
 import { connect } from './tools.js'
 import { Problem, hash, user } from './db.js'
-import { history, places, suitable, limits, setLimits } from './commerce.js'
+import { history, places, suitable, limits, setLimits, search } from './commerce.js'
 
 const chats = new Map(),
   active = new Set()
@@ -223,7 +223,20 @@ async function decide(u, text, state, call, selection, rawText = text, useGroq =
   ) {
     const isUsual = /\busual\b|repeat my|last meal|reorder/.test(text) || intent === 'usual'
     const isMismatch = /\b(?:from|at) [a-z ]+ \d+\b(?!\s*min)/.test(text) && !parsed.place
-    if (!isUsual && !isMismatch) {
+    // If the catalogue rules already rule out the request, let the deterministic
+    // path fetch alternatives through MCP before suggesting any substitute.
+    const checkFilters = {
+      ...parsed.filters,
+      diet: parsed.filters.diet || state.diet,
+      exclude_allergens: [
+        ...new Set([...state.exclude_allergens, ...parsed.filters.exclude_allergens]),
+      ],
+      max_price: Math.min(state.cap ?? p.budget, parsed.cap ?? Infinity),
+    }
+    const unavailable =
+      (parsed.filters.query || parsed.filters.cuisine) &&
+      !search(u, { ...checkFilters, limit: 1 }).restaurants.length
+    if (!isUsual && !isMismatch && !unavailable) {
       let mutated = false
       try {
         const result = await runGroq({

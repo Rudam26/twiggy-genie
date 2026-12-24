@@ -336,3 +336,49 @@ test('never double-adds via NLP.js if Groq fails after mutating the cart', async
   assert.equal(result.cart.items[0].quantity, 1)
   assert.equal((await api('me', null, t)).orders.length, 0)
 })
+
+test('unavailable dishes cannot prompt an invented substitution', async () => {
+  handler = (_, res) =>
+    replyMessage(res, {
+      role: 'assistant',
+      content:
+        'Prawn curry contains shellfish, which you’ve blocked. Would you like chicken curry instead?',
+    })
+  const t = await fresh({ city: 'Chennai', diet: 'nonveg', allergens: ['shellfish'] })
+  const r = await say(t, 'I want prawn curry')
+  assert.equal(r.kind, 'refuse')
+  assert.match(r.text, /shellfish/)
+  assert.ok(
+    r.choices.length &&
+      r.choices.every((d) => !d.allergens.includes('shellfish') && d.restaurant.city === 'Chennai'),
+  )
+  assert.equal((await api('me', null, t)).cart.total, 0)
+})
+
+test('strips diet and allergen modifier words when Groq puts them in query', async () => {
+  let seenQuery = 'UNSET'
+  let step = 0
+  handler = (req, res) => {
+    step++
+    if (step === 1) {
+      return replyMessage(res, {
+        role: 'assistant',
+        tool_calls: [toolCall('c1', 'search_restaurants', { query: 'jain food' })],
+      })
+    }
+    const toolMsg = JSON.parse(req.messages.find((m) => m.role === 'tool')?.content || '{}')
+    assert.ok(toolMsg.restaurants?.length > 0, 'expected matches after stripping "jain food"')
+    seenQuery = toolMsg.restaurants[0].matches[0].id
+    return replyMessage(res, {
+      role: 'assistant',
+      tool_calls: [toolCall('c2', 'add_to_cart', { dish_id: seenQuery, quantity: 1 })],
+    })
+  }
+  const t = await fresh({ city: 'Pune', diet: 'jain', allergens: ['gluten'], budget: 500 })
+  const r = await say(t, 'jain food, gluten free')
+  assert.equal(r.engine, 'groq')
+  assert.equal(r.kind, 'preview')
+  assert.equal(r.cart.items[0].id, seenQuery)
+  assert.equal(r.cart.items[0].jain_friendly, true)
+  assert.ok(!r.cart.items[0].allergens.includes('gluten'))
+})

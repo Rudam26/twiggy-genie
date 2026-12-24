@@ -109,8 +109,14 @@ try {
   await click('Close')
   await shot('signed-in')
   await page.route('**/api/weather', (r) =>
-    r.fulfill({ json: { city: 'Bengaluru', temperature: 18, wet: true } }),
+    r.fulfill({ contentType: 'application/json', body: 'null' }),
   )
+  await page.route('https://api.open-meteo.com/**', (r) => {
+    const url = new URL(r.request().url())
+    assert.equal(url.searchParams.get('latitude'), '12.9716')
+    assert.equal(url.searchParams.get('longitude'), '77.5946')
+    return r.fulfill({ json: { current: { temperature_2m: 18, precipitation: 1 } } })
+  })
   await click('Explore')
   await page.getByText(/Rain · Try/).waitFor()
   await page.getByLabel('Sort by').selectOption('distance')
