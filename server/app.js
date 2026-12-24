@@ -27,6 +27,7 @@ app.disable('x-powered-by')
 if (process.env.RENDER) app.set('trust proxy', 1)
 app.use(
   helmet({
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     contentSecurityPolicy: {
       directives: {
         'upgrade-insecure-requests': null,
@@ -89,6 +90,11 @@ app.post(['/api/signup', '/api/login'], limit(12), async (req, res) => {
 app.use(['/api', '/mcp'], authenticate)
 app.post('/mcp', mcp)
 app.all('/mcp', (_, res) => res.set('Allow', 'POST').sendStatus(405))
+// The public judging endpoint issues MCP-only sessions, never web accounts.
+app.use('/api', (req, res, next) => {
+  if (!user(req.uid).email) return res.status(401).json({ error: 'Sign in to use Genie.' })
+  next()
+})
 app.post('/api/logout', (req, res) => {
   run('DELETE FROM sessions WHERE digest=?', hash(req.token))
   forget(req.token)
@@ -146,6 +152,7 @@ app.post('/api/chat', limit(180), (req, res) => {
   req.body = z
     .object({
       message: z.string().trim().min(1).max(600),
+      previewVisible: z.boolean().optional(),
       selection: z.object({ restaurant_id: z.string(), dish_id: z.string() }).optional(),
     })
     .parse(req.body)

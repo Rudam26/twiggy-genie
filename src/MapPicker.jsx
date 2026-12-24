@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { LocateFixed, MapPin } from 'lucide-react'
+import { LocateFixed } from 'lucide-react'
 
 export const CITY_CENTERS = {
   Bengaluru: [12.9716, 77.5946],
@@ -35,12 +35,12 @@ function formatNominatim(data) {
   return typeof data?.display_name === 'string' ? data.display_name.trim().slice(0, 180) : ''
 }
 
-export async function reverseGeocode(lat, lng) {
+export async function reverseGeocode(lat, lng, signal) {
   try {
     const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}&zoom=18&addressdetails=1`
     const res = await fetch(url, {
       headers: { 'Accept-Language': 'en' },
-      signal: AbortSignal.timeout(4500),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(2300)]),
     })
     if (res.ok) {
       const text = formatNominatim(await res.json())
@@ -51,7 +51,7 @@ export async function reverseGeocode(lat, lng) {
   }
   try {
     const url = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lng)}&localityLanguage=en`
-    const res = await fetch(url, { signal: AbortSignal.timeout(4500) })
+    const res = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(2300)]) })
     if (res.ok) {
       const d = await res.json()
       const text = [d.locality, d.city, d.principalSubdivision, d.postcode]
@@ -67,11 +67,12 @@ export async function reverseGeocode(lat, lng) {
   }
   try {
     const token = sessionStorage.twiggy
+    if (!token || signal.aborted) return ''
     const res = await fetch(
       `/api/geocode?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`,
       {
         headers: token ? { Authorization: 'Bearer ' + token } : {},
-        signal: AbortSignal.timeout(4500),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(2300)]),
       },
     )
     if (res.ok) {
@@ -79,103 +80,142 @@ export async function reverseGeocode(lat, lng) {
       if (address) return address
     }
   } catch {
-    // Fall through to coordinates.
+    // Allow manual entry if no provider has an address.
   }
-  return `GPS location (${lat.toFixed(4)}, ${lng.toFixed(4)})`
+  return ''
 }
 
-export function MapPicker({ city, initialLat, initialLng, onConfirm, onCancel }) {
-  const start =
-    initialLat != null && initialLng != null
-      ? [initialLat, initialLng]
-      : CITY_CENTERS[city] || CITY_CENTERS.Bengaluru
+export function MapPicker({ draft, useGPS, onConfirm, onCancel }) {
   const container = useRef(null)
-  const mapRef = useRef(null)
-  const markerRef = useRef(null)
-  const seq = useRef(0)
-  const [coords, setCoords] = useState({ lat: start[0], lng: start[1] })
+  const locate = useRef(null)
+  const [point, setPoint] = useState(null)
   const [address, setAddress] = useState('')
-  const [loading, setLoading] = useState(true)
-  const [locating, setLocating] = useState(false)
-  const [error, setError] = useState('')
-
-  async function resolve(lat, lng) {
-    const id = ++seq.current
-    setCoords({ lat, lng })
-    setLoading(true)
-    const label = await reverseGeocode(lat, lng)
-    if (seq.current === id) {
-      setAddress(label)
-      setLoading(false)
-    }
-  }
+  const [locating, setLocating] = useState(useGPS)
+  const [loading, setLoading] = useState(false)
+  const [hint, setHint] = useState('')
+  const [tileError, setTileError] = useState(false)
+  const distance = point && Math.round(L.latLng(point).distanceTo(CITY_CENTERS[draft.city]) / 1000)
 
   useEffect(() => {
-    const map = L.map(container.current, { zoomControl: true }).setView(start, 16)
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    const start = draft.lat != null ? [draft.lat, draft.lng] : CITY_CENTERS[draft.city]
+    const map = L.map(container.current).setView(start, 16)
+    const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
-      attribution: '&copy; OpenStreetMap',
-    }).addTo(map)
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>',
+    })
+    tiles
+      .on('tileerror', () => setTileError(true))
+      .on('tileload', () => setTileError(false))
+      .addTo(map)
     const marker = L.marker(start, { draggable: true, icon: pinIcon }).addTo(map)
-    marker.on('dragend', () => {
-      const pos = marker.getLatLng()
-      resolve(pos.lat, pos.lng)
-    })
-    map.on('click', (e) => {
-      marker.setLatLng(e.latlng)
-      resolve(e.latlng.lat, e.latlng.lng)
-    })
-    mapRef.current = map
-    markerRef.current = marker
-    resolve(start[0], start[1])
-    const timer = setTimeout(() => map.invalidateSize(), 60)
-    return () => {
+    let pending
+    let timer
+    function stop() {
       clearTimeout(timer)
+      pending?.abort()
+    }
+    function select({ lat, lng }, label = '') {
+      stop()
+      marker.setLatLng([lat, lng])
+      setPoint({ lat, lng })
+      setLocating(false)
+      setHint('')
+      setAddress(label)
+      setLoading(!label)
+      if (label) return
+      pending = new AbortController()
+      const { signal } = pending
+      timer = setTimeout(async () => {
+        const value = await reverseGeocode(lat, lng, signal)
+        if (signal.aborted) return
+        setAddress(value)
+        setLoading(false)
+        if (!value) setHint('Enter the address for this pin below.')
+      }, 400)
+    }
+    marker.on('dragend', () => select(marker.getLatLng()))
+    map.on('click', (e) => select(e.latlng))
+    locate.current = () => {
+      stop()
+      setLocating(true)
+      setLoading(false)
+      setPoint(null)
+      setAddress('')
+      setHint('')
+      pending = new AbortController()
+      const { signal } = pending
+      function failed() {
+        if (signal.aborted) return
+        stop()
+        setLocating(false)
+        setHint(
+          'GPS unavailable. Tap the map to choose your delivery point or go back and type an address.',
+        )
+      }
+      if (!navigator.geolocation) return failed()
+      timer = setTimeout(failed, 10000)
+      navigator.geolocation.getCurrentPosition(
+        ({ coords }) => {
+          if (signal.aborted) return
+          const pin = L.latLng(coords.latitude, coords.longitude)
+          map.setView(pin, 16)
+          select(pin)
+        },
+        failed,
+        { timeout: 9000, enableHighAccuracy: true },
+      )
+    }
+    if (useGPS) locate.current()
+    else select(marker.getLatLng(), draft.lat != null ? draft.address : '')
+    return () => {
+      stop()
       map.remove()
-      mapRef.current = null
-      markerRef.current = null
     }
   }, [])
 
-  function locateMe() {
-    if (!navigator.geolocation) return setError('Location is unavailable in this browser.')
-    setLocating(true)
-    setError('')
-    navigator.geolocation.getCurrentPosition(
-      ({ coords: c }) => {
-        const latlng = [c.latitude, c.longitude]
-        mapRef.current?.setView(latlng, 16)
-        markerRef.current?.setLatLng(latlng)
-        resolve(c.latitude, c.longitude)
-        setLocating(false)
-      },
-      () => {
-        setLocating(false)
-        setError('Could not get your GPS location. Tap anywhere on the map instead.')
-      },
-    )
-  }
-
   return (
     <div className="map-picker">
-      <p className="map-hint">Tap anywhere or drag the pin to set your delivery spot.</p>
+      <p className="map-hint">Tap the map or drag the pin to your door in {draft.city}.</p>
       <div className="map-wrap">
         <div ref={container} className="map-canvas" aria-label="Delivery location map" />
         <button
           type="button"
           className="map-gps"
-          onClick={locateMe}
+          onClick={() => locate.current()}
           disabled={locating}
           aria-label="Locate me"
         >
           <LocateFixed size={15} /> {locating ? 'Locating…' : 'My GPS'}
         </button>
       </div>
-      <div className="map-address">
-        <MapPin size={16} />
-        <span>{loading ? 'Finding address…' : address}</span>
+      {tileError && (
+        <small role="status">
+          Map tiles couldn’t load. Try GPS or go back to enter your address.
+        </small>
+      )}
+      <div aria-live="polite">
+        {hint && <small>{hint}</small>}
+        {distance > 30 && (
+          <small role="status">
+            This pin is {distance} km from central {draft.city}. Check the city before saving. The
+            demo covers six cities.
+          </small>
+        )}
+        {point && (
+          <label>
+            Address at pin
+            <textarea
+              rows={3}
+              value={address}
+              disabled={loading}
+              maxLength={180}
+              placeholder={loading ? 'Finding address…' : 'Building, street and area'}
+              onChange={(e) => setAddress(e.target.value)}
+            />
+          </label>
+        )}
       </div>
-      {error && <div role="alert">{error}</div>}
       <div className="map-actions">
         <button type="button" className="map-cancel" onClick={onCancel}>
           Back
@@ -183,8 +223,8 @@ export function MapPicker({ city, initialLat, initialLng, onConfirm, onCancel })
         <button
           type="button"
           className="primary"
-          disabled={loading}
-          onClick={() => onConfirm({ ...coords, address })}
+          disabled={!point || loading || !address.trim()}
+          onClick={() => onConfirm({ ...point, address: address.trim() })}
         >
           Use this location
         </button>

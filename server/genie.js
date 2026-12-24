@@ -41,6 +41,7 @@ function summary(data, again = false) {
 function suitable(d, limits) {
   return (
     allowed(d, limits.diet ?? 'nonveg') &&
+    !(limits.noChicken && /\bchicken\b/i.test(d.name)) &&
     !d.allergens.some((a) => limits.exclude_allergens.includes(a))
   )
 }
@@ -50,6 +51,7 @@ async function decide(u, text, state, call, selection, rawText = text, useGroq =
   const followup = state.followup
   delete state.pending
   delete state.followup
+  if (/\b(?:no|without|avoid|skip|exclude) chicken\b/.test(text)) state.noChicken = true
   if (yes.test(text) && followup?.review) text = 'review my cart'
   if (yes.test(text) && followup?.restaurant)
     text = 'order from ' + followup.restaurant.toLowerCase()
@@ -77,6 +79,7 @@ async function decide(u, text, state, call, selection, rawText = text, useGroq =
       return summary(result, true)
     }
     state.cap = state.diet = undefined
+    delete state.noChicken
     state.exclude_allergens = []
     state.history = []
     return reply(
@@ -105,6 +108,7 @@ async function decide(u, text, state, call, selection, rawText = text, useGroq =
   if (/^(clear|empty)( my| the)? cart$/.test(text)) {
     await call('add_to_cart', { action: 'clear' })
     state.cap = state.diet = undefined
+    delete state.noChicken
     state.exclude_allergens = []
     state.history = []
     return reply('empty', 'Your cart is clear. What sounds good?')
@@ -125,7 +129,21 @@ async function decide(u, text, state, call, selection, rawText = text, useGroq =
     await call('add_to_cart', { dish_id: dish.id })
     return preview()
   }
-  if (useGroq && groqEnabled()) {
+  const swap = /\b(swap|replace|instead|less spicy|milder|kam teekha)\b/.test(text)
+  const change =
+    /^(?:make (?:it|that)|change (?:it )?to|set to|quantity|double it|ek aur|do kar do)\b/.test(
+      text,
+    ) && !swap
+  const remove = /^(remove|delete|take out)\b/.test(text)
+  if (
+    useGroq &&
+    groqEnabled() &&
+    !change &&
+    !swap &&
+    !remove &&
+    !followup?.qty &&
+    !followup?.restaurant
+  ) {
     const parsed = parse(text, 'None')
     const isUsual = /\busual\b|repeat my|last meal|reorder/.test(text) || intent === 'usual'
     const isMismatch = /\b(?:from|at) [a-z ]+ \d+\b(?!\s*min)/.test(text) && !parsed.place
@@ -141,6 +159,7 @@ async function decide(u, text, state, call, selection, rawText = text, useGroq =
           user: u,
           rawText,
           text,
+          filters: parsed.filters,
           state,
           call,
           current,
@@ -153,7 +172,7 @@ async function decide(u, text, state, call, selection, rawText = text, useGroq =
         })
         return { ...result, engine: 'groq' }
       } catch (err) {
-        console.warn('[groq fallback]', err.message)
+        console.warn('[groq fallback]', err.code || 'groq_error')
         if (mutated) {
           const check = await call('view_cart')
           return check.items.length
@@ -165,12 +184,6 @@ async function decide(u, text, state, call, selection, rawText = text, useGroq =
       }
     }
   }
-  const swap = /\b(swap|replace|instead|less spicy|milder|kam teekha)\b/.test(text)
-  const change =
-    /^(?:make (?:it|that)|change (?:it )?to|set to|quantity|double it|ek aur|do kar do)\b/.test(
-      text,
-    ) && !swap
-  const remove = /^(remove|delete|take out)\b/.test(text)
   const source = swap ? text.split(/\b(?:with|for)\b/)[0] : text
   const target = swap ? text.split(/\b(?:with|for)\b/).at(-1) : text
   const { filters: f, qty, cap, place } = parse(target, intent)
@@ -313,7 +326,7 @@ async function decide(u, text, state, call, selection, rawText = text, useGroq =
   const choices = unique(
     restaurants
       .flatMap(({ matches, ...r }) => matches.map((d) => ({ ...d, restaurant: r })))
-      .filter((d) => !swap || d.id !== line.id)
+      .filter((d) => suitable(d, state) && (!swap || d.id !== line.id))
       .sort((a, b) => score(b) - score(a) || a.eta_minutes - b.eta_minutes),
   ).slice(0, 4)
   if (!choices.length) {
@@ -339,7 +352,9 @@ async function decide(u, text, state, call, selection, rawText = text, useGroq =
   }
   if (
     !swap &&
-    /\b(show|browse|options|find|list|suggest|recommendations|menu|explore|ideas)\b/.test(text)
+    /\b(show|browse|options|find|list|suggest|recommend|recommendations|menu|explore|ideas|picks)\b/.test(
+      text,
+    )
   ) {
     state.followup = {
       choices: choices.map((d) => ({ restaurant_id: d.restaurant_id, dish_id: d.id })),
@@ -363,6 +378,8 @@ export async function chat(req, res) {
   const write = (event) => res.write(JSON.stringify(event) + '\n')
   try {
     const state = chats.get(key) ?? { exclude_allergens: [] }
+    // A page reload or lost stream can leave a server preview that the customer cannot see.
+    if (req.body.previewVisible === false) delete state.pending
     state.updated = Date.now()
     chats.set(key, state)
     res.set({

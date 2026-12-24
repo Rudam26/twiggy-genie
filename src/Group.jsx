@@ -67,7 +67,7 @@ export function Group({ code, api, close, editProfile }) {
       ) : (
         <>
           <p>
-            Anyone with the link can add dishes from this restaurant for 30 minutes. Your address
+            Signed-in friends with the link can add dishes for 30 minutes. Your address
             stays private. Only you can place the order.
           </p>
           {link ? (

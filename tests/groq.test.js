@@ -102,7 +102,7 @@ test('Groq tool-calling flow runs through MCP tools and waits for explicit yes b
     return replyMessage(res, { role: 'assistant', content: 'Ready for your confirmation.' })
   }
 
-  const t = await fresh({ budget: 600 })
+  const t = await fresh({ budget: 600, address: 'Private apartment 123' })
   const events = await api('chat', { message: 'get me something South Indian' }, t)
   const done = events.at(-1)
   const calledTools = events.filter((e) => e.type === 'tool').map((e) => e.name)
@@ -114,10 +114,25 @@ test('Groq tool-calling flow runs through MCP tools and waits for explicit yes b
   assert.equal((await api('me', null, t)).orders.length, 0)
   assert.equal(received[0].headers.authorization, 'Bearer test-groq-key')
   assert.equal(received[0].body.reasoning_effort, 'low')
+  assert.ok(!JSON.stringify(received).includes('Private apartment 123'))
+  assert.equal(received.length, 3)
 
   const placed = await say(t, 'yes')
   assert.equal(placed.kind, 'placed')
   assert.equal((await api('me', null, t)).orders.length, 1)
+})
+
+test('asking to browse never lets the model change the cart', async () => {
+  handler = (_, res, step) =>
+    replyMessage(
+      res,
+      step === 0
+        ? { role: 'assistant', tool_calls: [toolCall('c1', 'add_to_cart', { dish_id: 'D0001' })] }
+        : { role: 'assistant', content: 'Which one would you like?' },
+    )
+  const t = await fresh()
+  await say(t, 'show me South Indian options')
+  assert.equal((await api('me', null, t)).cart.items.length, 0)
 })
 
 test('auto-preview runs when Groq mutates the cart but forgets preview_order', async () => {
@@ -140,6 +155,46 @@ test('auto-preview runs when Groq mutates the cart but forgets preview_order', a
   assert.equal(result.cart.total, 343)
   assert.ok(result.text.includes('Shall I place this order?'))
   assert.equal((await api('me', null, t)).orders.length, 0)
+})
+
+test('chat exclusions, spice and ETA hold even if the model ignores them', async () => {
+  const t = await fresh({ budget: 1000, diet: 'nonveg' })
+  const local = dishes.filter((d) =>
+    restaurants.some((r) => r.id === d.restaurant_id && r.is_open && r.city === 'Bengaluru'),
+  )
+  const unsafe = [
+    local.find((d) => /chicken/i.test(d.name)),
+    local.find((d) => d.allergens.includes('peanut')),
+    local.find((d) => d.allergens.includes('tree_nut')),
+    local.find((d) => d.spice_level < 4),
+  ]
+  handler = (_, res, i) =>
+    replyMessage(
+      res,
+      i === 0
+        ? {
+            role: 'assistant',
+            tool_calls: unsafe.map((d, n) => toolCall('c' + n, 'add_to_cart', { dish_id: d.id })),
+          }
+        : { role: 'assistant', content: 'I cannot add these dishes.' },
+    )
+  await say(t, 'something spicy no chicken and i not want anynut')
+  const errors = received[1].body.messages
+    .filter((m) => m.role === 'tool')
+    .map((m) => JSON.parse(m.content).error)
+  assert.equal(errors.length, 4)
+  assert.ok(errors.slice(0, 3).every((e) => e.includes('Blocked')))
+  assert.ok(errors[3])
+  assert.equal((await api('me', null, t)).cart.total, 0)
+  handler = (_, res, i) =>
+    replyMessage(
+      res,
+      i === 2
+        ? { role: 'assistant', tool_calls: [toolCall('eta', 'add_to_cart', { dish_id: 'D0001' })] }
+        : { role: 'assistant', content: 'That dish is unavailable.' },
+    )
+  await say(t, 'get me a dosa in 1 minute')
+  assert.equal((await api('me', null, t)).cart.total, 0)
 })
 
 test('LLM cannot call place_order or cancel_order even if it hallucinates them', async () => {

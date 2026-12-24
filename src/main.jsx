@@ -51,21 +51,32 @@ const stages = ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERE
 const statusName = (s) => display(s.toLowerCase().replaceAll('_', ' '))
 const auth = () =>
   sessionStorage.twiggy ? { Authorization: 'Bearer ' + sessionStorage.twiggy } : {}
+function checkSession(res, token) {
+  if (res.status === 401 && token && token === sessionStorage.twiggy) {
+    window.dispatchEvent(new Event('session-expired'))
+  }
+}
 async function api(path, data, method = data ? 'POST' : 'GET') {
+  const token = sessionStorage.twiggy
   const res = await fetch('/api/' + path, {
     method,
     headers: { ...auth(), 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
   })
-  const result = await res.json()
+  checkSession(res, token)
+  const result = await res
+    .json()
+    .catch(() => ({ error: 'Could not connect to Twiggy. Please try again.' }))
   if (!res.ok) throw new Error(result.error)
   return result
 }
 async function stream(path, options, onData) {
+  const token = sessionStorage.twiggy
   const res = await fetch('/api/' + path, {
     headers: { ...auth(), 'Content-Type': 'application/json' },
     ...options,
   })
+  checkSession(res, token)
   if (!res.ok) throw new Error((await res.json()).error)
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
   let buffer = ''
@@ -371,8 +382,131 @@ function Message({ m, send, orders, cancel, latest, busy }) {
     </div>
   )
 }
+function Brand() {
+  return (
+    <div className="brand row">
+      <img src="/twiggy.svg" alt="" />
+      twiggy
+    </div>
+  )
+}
 function App() {
-  const [me, setMe] = useState(null),
+  const [account, setAccount] = useState(null)
+  const [loading, setLoading] = useState(Boolean(sessionStorage.twiggy))
+  const [notice, setNotice] = useState('')
+  const [tab, open] = useState('')
+  const invited = /^#group=[a-f0-9]{64}$/.test(location.hash)
+  function clearSession(message) {
+    sessionStorage.removeItem('twiggy')
+    setAccount(null)
+    setNotice(message)
+    setLoading(false)
+    open('')
+  }
+  async function restore() {
+    setNotice('')
+    try {
+      const data = await api('me')
+      if (!data.email) return clearSession('Please sign in to continue.')
+      setAccount(data)
+      setLoading(false)
+      open('')
+    } catch {
+      if (sessionStorage.twiggy)
+        setNotice('We couldn’t load your account. Check your connection and try again.')
+    }
+  }
+  useEffect(() => {
+    const expired = () => clearSession('Your session ended. Please sign in again.')
+    window.addEventListener('session-expired', expired)
+    if (sessionStorage.twiggy) restore()
+    return () => window.removeEventListener('session-expired', expired)
+  }, [])
+  async function login(mode, profile, credentials) {
+    const result = await api(mode, { ...credentials, profile })
+    sessionStorage.twiggy = result.token
+    setLoading(true)
+    await restore()
+  }
+  function logout() {
+    const request = api('logout', {})
+    if (invited) history.replaceState(null, '', location.pathname)
+    clearSession('You’re signed out.')
+    request.catch(() => {
+      if (!sessionStorage.twiggy)
+        setNotice('Signed out on this device. We couldn’t reach the server to end the session.')
+    })
+  }
+  if (loading)
+    return (
+      <main className="startup">
+        <Genie />
+        {notice || 'Getting Genie ready…'}
+        {notice && (
+          <>
+            <button className="primary" onClick={restore}>
+              Retry
+            </button>
+            <button className="text-link" onClick={logout}>
+              Sign out
+            </button>
+          </>
+        )}
+      </main>
+    )
+  if (account) return <Workspace account={account} logout={logout} />
+  return (
+    <>
+      <header inert={!!tab}>
+        <nav className="row between">
+          <Brand />
+          <button className="secondary" onClick={() => open('login')}>
+            Sign in
+          </button>
+        </nav>
+      </header>
+      <main className="landing" inert={!!tab}>
+        <section>
+          <div className="eyebrow row">
+            <Sparkles size={17} /> Twiggy Genie
+          </div>
+          <h1>
+            {invited ? (
+              <>
+                Join a <em>group order.</em>
+              </>
+            ) : (
+              <>
+                What are you <em>craving?</em>
+              </>
+            )}
+          </h1>
+          <p>
+            {invited
+              ? 'Sign in or create an account to choose your dish. Your friend will review the group cart and place the order.'
+              : 'Tell Genie what you feel like eating. Get picks that fit your diet, budget and delivery time, then review your cart before ordering.'}
+          </p>
+          <button className="primary" onClick={() => open('signup')}>
+            Create account <ArrowUpRight size={18} />
+          </button>
+          <small>Demo only · No real charges or deliveries</small>
+          {notice && <p role="status">{notice}</p>}
+        </section>
+        <div className="meal-grid" aria-hidden="true">
+          {['South Indian', 'North Indian', 'Chinese', 'Desserts'].map((name) => (
+            <Photo key={name} name={name} />
+          ))}
+          <div>
+            <Genie small />
+          </div>
+        </div>
+      </main>
+      {tab && <Profile mode={tab} me={{ profile: initial }} close={() => open('')} save={login} />}
+    </>
+  )
+}
+function Workspace({ account, logout }) {
+  const [me, setMe] = useState(account),
     [modal, open] = useState(''),
     [messages, setMessages] = useState([])
   const [input, setInput] = useState(''),
@@ -391,46 +525,28 @@ function App() {
     mic = useRef(null),
     box = useRef(null)
   const refresh = async () => setMe(await api('me'))
-  async function login(tab, p, credentials) {
-    if (tab === 'profile') {
-      await api('profile', p, 'PUT')
-    } else {
-      const data = tab === 'eval/token' ? p : { ...credentials, profile: p }
-      sessionStorage.twiggy = (await api(tab, data)).token
-    }
+  const [online, setOnline] = useState(false)
+  async function saveProfile(tab, p) {
+    await api('profile', p, 'PUT')
     await refresh()
     setMessages([])
     open('')
     setSession((n) => n + 1)
   }
   useEffect(() => {
-    async function init() {
-      if (sessionStorage.twiggy) {
-        try {
-          await refresh()
-          setSession(1)
-          return
-        } catch {
-          sessionStorage.removeItem('twiggy')
-        }
-      }
-      await login('eval/token', initial)
+    return () => {
+      mic.current?.abort()
+      window.speechSynthesis?.cancel()
     }
-    init().catch((e) => setError(e.message))
-    function escape(e) {
-      if (e.key === 'Escape') open('')
-    }
-    window.addEventListener('keydown', escape)
-    return () => window.removeEventListener('keydown', escape)
   }, [])
   useEffect(() => {
-    if (!session) return
     if (code) open('join')
     const controller = new AbortController()
     let timer
     const listen = () =>
       stream('orders/events', { signal: controller.signal }, (data) => {
         if (controller.signal.aborted) return
+        setOnline(true)
         setMe((m) => (data.cart.revision < m.cart.revision ? m : { ...m, ...data }))
         setMessages((ms) => {
           const preview = ms.at(-1)?.cart
@@ -440,7 +556,10 @@ function App() {
       })
         .catch(() => {})
         .finally(() => {
-          if (!controller.signal.aborted) timer = setTimeout(listen, 4000)
+          if (!controller.signal.aborted) {
+            setOnline(false)
+            timer = setTimeout(listen, 4000)
+          }
         })
     listen()
     return () => {
@@ -469,7 +588,10 @@ function App() {
     try {
       await stream(
         'chat',
-        { method: 'POST', body: JSON.stringify({ message: question, selection }) },
+        {
+          method: 'POST',
+          body: JSON.stringify({ message: question, selection, previewVisible: previewed }),
+        },
         (event) => {
           updateLast((m) => {
             if (event.type === 'tool') return { ...m, tools: [...m.tools, event] }
@@ -533,23 +655,42 @@ function App() {
     const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition
     if (!Recognition)
       return setError('Voice input is unavailable in this browser. Try Chrome or use the keyboard.')
-    const r = new Recognition()
-    r.lang = 'en-IN'
-    r.onresult = (e) => setInput(e.results[0][0].transcript)
-    r.onerror = () => setError('Couldn’t hear you. Check microphone access and try again.')
-    r.onend = () => setListening(false)
-    mic.current = r
-    r.start()
-    setListening(true)
+    setError('')
+    try {
+      const r = new Recognition()
+      r.lang = 'en-IN'
+      r.onresult = (e) => {
+        const transcript = e.results[0][0].transcript.trim()
+        setInput((draft) => [draft.trim(), transcript].filter(Boolean).join(' ').slice(0, 600))
+        box.current?.focus()
+      }
+      r.onerror = (e) => {
+        const hints = {
+          'not-allowed':
+            'Microphone access is blocked. Allow it in your browser settings or type your request.',
+          'service-not-allowed':
+            'Speech recognition is disabled in this browser. Try Chrome or type your request.',
+          network:
+            'Voice recognition couldn’t connect. Try Chrome with internet access or type your request.',
+          'audio-capture': 'No microphone is available. Connect a microphone or type your request.',
+        }
+        if (e.error !== 'aborted')
+          setError(hints[e.error] || 'I didn’t hear anything. Tap the microphone and try again.')
+      }
+      r.onend = () => {
+        mic.current = null
+        setListening(false)
+      }
+      mic.current = r
+      setListening(true)
+      window.speechSynthesis?.cancel()
+      r.start()
+    } catch {
+      setListening(false)
+      mic.current = null
+      setError('Couldn’t start voice input. Try Chrome or type your request.')
+    }
   }
-  if (!me)
-    return (
-      <main className="startup">
-        <Genie />
-        {error || 'Getting Genie ready…'}
-        {error && <button onClick={() => location.reload()}>Retry</button>}
-      </main>
-    )
   const latest = messages.at(-1)
   const previewed = !latest?.stale && ['preview', 'second'].includes(latest?.kind)
   const count = me.cart.items.reduce((n, d) => n + d.quantity, 0)
@@ -557,12 +698,9 @@ function App() {
   const cart = <Cart {...{ me, open, send, edit, busy, previewed }} />
   return (
     <>
-      <header>
+      <header inert={!!modal}>
         <nav className="row">
-          <div className="brand row">
-            <img src="/twiggy.svg" alt="" />
-            twiggy
-          </div>
+          <Brand />
           <button className="location row" onClick={() => open('profile')}>
             <MapPin size={18} />
             {me.profile.city}
@@ -582,25 +720,21 @@ function App() {
               <ShoppingBag size={19} />
               {count || null}
             </button>
-            <button
-              className="account"
-              aria-label={me.email ? 'My profile' : 'Sign in'}
-              onClick={() => open(me.email ? 'profile' : 'login')}
-            >
+            <button className="account" aria-label="My profile" onClick={() => open('profile')}>
               <UserRound size={17} />
-              <span>{me.email ? me.email.split('@')[0] : 'Sign in'}</span>
+              <span>{me.email.split('@')[0]}</span>
             </button>
           </div>
         </nav>
       </header>
-      <main className="workspace">
+      <main className="workspace" inert={!!modal}>
         <section className="panel chat">
           <div className="chat-head row">
             <Genie small />
             <h2>Genie</h2>
             <span className="online">
-              <i />
-              Online
+              <i className={online ? '' : 'reconnecting'} />
+              {online ? 'Online' : 'Connecting…'}
             </span>
             <div className="grow" />
             <button
@@ -667,10 +801,17 @@ function App() {
                 className={'icon mic ' + (listening ? 'recording' : '')}
                 onClick={voice}
                 aria-label="Voice input"
+                aria-pressed={listening}
+                title={listening ? 'Stop listening' : 'Speak your request'}
+                disabled={busy}
               >
                 <Mic size={21} />
               </button>
-              <button className="send" aria-label="Send message" disabled={busy || !input.trim()}>
+              <button
+                className="send"
+                aria-label="Send message"
+                disabled={busy || listening || !input.trim()}
+              >
                 {busy ? <LoaderCircle className="loading" /> : <ArrowUp size={22} />}
               </button>
             </form>
@@ -703,21 +844,14 @@ function App() {
           )}
         </Modal>
       )}
-      {['profile', 'login', 'signup'].includes(modal) && (
+      {modal === 'profile' && (
         <Profile
-          mode={modal}
+          mode="profile"
           me={me}
           close={() => open('')}
-          save={login}
-          logout={async () => {
-            try {
-              await api('logout', {})
-            } catch {
-              // Session may be expired or reset after a server restart; always finish signing out locally.
-            }
-            sessionStorage.removeItem('twiggy')
-            await login('eval/token', initial)
-          }}
+          save={saveProfile}
+          logout={logout}
+          pending={busy}
         />
       )}
       {error && (

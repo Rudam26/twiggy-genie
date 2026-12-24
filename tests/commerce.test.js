@@ -25,15 +25,33 @@ test('signup, login, persisted cart, logout and invalid profiles', async () => {
   assert.equal((await api('me', null, login.token)).cart.total, 343)
   await api('logout', {}, token)
   await assert.rejects(api('me', null, token), /401/)
-  await assert.rejects(fresh({ allergens: ['unknown'] }), /400/)
-  await assert.rejects(fresh({ budget: -1 }), /400/)
+  await assert.rejects(api('eval/token', { ...profile, allergens: ['unknown'] }), /400/)
+  await assert.rejects(api('eval/token', { ...profile, budget: -1 }), /400/)
+})
+test('signed-out, expired and MCP-only users cannot use the web app', async () => {
+  const { token } = await api('eval/token', profile)
+  for (const auth of [undefined, '0'.repeat(64), token]) {
+    for (const path of [
+      'me',
+      'chat',
+      'group/join',
+      'tools/add_to_cart',
+      'tools/place_order',
+      'orders/events',
+    ]) {
+      await assert.rejects(
+        api(path, path === 'me' || path === 'orders/events' ? null : {}, auth),
+        /401/,
+      )
+    }
+  }
 })
 test('real Streamable HTTP client lists typed tools, exercises all eight and rejects bad calls', async (t) => {
   for (const token of ['', 'Bearer abc']) {
     const res = await fetch(url + '/mcp', { method: 'POST', headers: { Authorization: token } })
     assert.equal(res.status, 401)
   }
-  const client = await connect(url, await fresh())
+  const client = await connect(url, (await api('eval/token', profile)).token)
   t.after(() => client.close())
   const { tools } = await client.listTools()
   assert.equal(tools.length, 8)

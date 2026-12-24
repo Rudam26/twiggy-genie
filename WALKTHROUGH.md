@@ -6,11 +6,11 @@
 
 ## Three-minute demo
 
-1. Open Twiggy. Use **Edit** to set Bengaluru, Vegetarian, Peanut and ₹500. Save. These are the rules the server will enforce for you.
+1. Open Twiggy and choose **Create account**. Set Bengaluru, a sample street address, Vegetarian, Peanut and ₹500. Use a unique demo password. These are the rules the server will enforce for you.
 2. Ask **Order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I'm vegetarian.** Show the tool calls and the cart. Point out the price, spice score, delivery time and absence of a peanut tag. Nothing has been placed yet.
 3. Say **make it two**. The two portions exceed your stated ₹300 limit. Show that the cart hasn't changed. Say **review my cart** and then **yes**. Order progress changes every 15 seconds. Open Orders to show the same status.
 4. Start a new chat and ask **something nice**. Show the single question. Reply **something mild**. Use **Clear cart** before changing examples.
-5. In preferences raise the budget to ₹3,000. Try **spicy paneer**, **make it two**, then **swap the paneer for something less spicy**. Show the new spice score. Try **Share** and open the link in a private window. Add one dish there and show the updated host cart.
+5. In preferences raise the budget to ₹3,000. Try **spicy paneer**, **make it two**, then **swap the paneer for something less spicy**. Show the new spice score. Try **Share** and open the link in a private window. Sign in with a second account, add one dish there and show the updated host cart.
 6. Clear the cart and say **order 8 masala dosas** in Bengaluru with the ₹3,000 limit. Check that the preview is over ₹2,000. The first **yes** asks again. Only the second **yes** places the order. If the catalogue changes, use the Inspector example below for a known ₹2,401 total.
 
 ## If the judges ask
@@ -21,7 +21,9 @@
 
 **When do you ask instead of acting?** With no dish in the cart, “make it two” is missing the item. Genie asks which one. Once the cart has a single dish, Genie knows what “it” refers to and can update the quantity within budget. Showing a preview still comes before checkout.
 
-**Where is the AI?** A small neural model runs locally with NLP.js. It classifies requests such as wanting a sweet treat or asking about delivery. Rules extract quantities and prices and decide which tools to call. This works without a paid model key. It has a smaller vocabulary than a general chatbot.
+**Where is the AI?** The live app uses Groq’s GPT-OSS 120B for conversational requests. It can search and update a cart. The server handles confirmation, cancellation and common edits like “make it two”. A smaller NLP.js classifier takes over if Groq is unavailable or rate limited.
+
+**Why does the judging token still work?** The test endpoint creates an isolated MCP user. The server requires a registered account for the website. A judge can test all eight tools without gaining access to anyone’s web cart.
 
 **What failed, and what changed?** The first trial of the supplied spicy-food request mistook the last two letters of “that” for the word “at” in “that arrives in 30 minutes.” Genie asked about a restaurant. I fixed word boundaries, excluded minute values from restaurant matching and added a test for the complete sentence. Another test caught “Biryani Express 31” matching a request for biryani even though that restaurant sells desserts. I separated full restaurant names from dish keywords.
 

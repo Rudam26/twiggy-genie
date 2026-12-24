@@ -25,18 +25,18 @@ npm ci
 npm run demo
 ```
 
-Open [the local app](http://127.0.0.1:3000). No database setup, API key or model download is required. The app starts with a fresh guest profile in Bengaluru. **Sign in → Create an account** saves a profile for later sessions. Use **Edit** to change the city, address, diet, allergies and budget.
+Open [the local app](http://127.0.0.1:3000). No database setup, API key or model download is required. Choose **Create account** or **Sign in**. Use a unique demo password and a sample delivery address. Sign-in is required for chat, cart, group orders and checkout. Select your city, diet, allergies and budget. You can type an address or choose **Pick on map**. **Use GPS** opens the same map at your location if you allow it. Check the pin and address, then select **Use this location**. Select **Edit** to change preferences, or open your profile to sign out.
 
 - Try “Order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I'm vegetarian.” Expand the tool trace. Review the cart and reply “yes” to order.
 - Try “something nice” or “make it two” with an empty cart. Genie asks one question. With a dish selected, “make it two” changes quantity. Try “swap the paneer for something less spicy” with paneer in the cart.
 - Set a ₹3,000 budget and ask for “8 masala dosas” in Bengaluru. The ₹2,176 preview needs two separate approvals.
-- **Share** generates an expiring group link after the first dish. Try it in a separate private window. Only the host can check out. For another device use a public HTTPS deployment.
+- **Share** generates an expiring group link after the first dish. Open it in a private window and sign in with a second account. Only the host can check out. For another device use a public HTTPS deployment.
 - **Surprise me** uses Indian meal times. **My usual** uses earlier orders. Try “mujhe teekha khana chahiye 300 ke andar”. The microphone fills the text box for review. The speaker reads replies aloud. Speech availability and microphone permission depend on the browser. Some browsers send audio to their speech service.
 - Order status advances every 15 seconds through PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED. Cancel during the first two stages. Changes appear in chat and Orders through SSE.
 
 ## Get an MCP test token
 
-Send a JSON POST to **/api/eval/token**. Each call creates a fresh isolated user and returns **{"token":"…"}**. The examples use the public service. To test a local instance, change the base URL to `http://127.0.0.1:3000`.
+Send a JSON POST to **/api/eval/token**. Each call creates an isolated test user and returns **{"token":"…"}**. These tokens work only at **/mcp**. Genie’s web API requires the token from signup or login. The examples use the public service. To test a local instance, change the base URL to `http://127.0.0.1:3000`.
 
 ```powershell
 $base = 'https://twiggy-genie-irmi.onrender.com'
@@ -88,14 +88,14 @@ npm run test:ui
 
 The backend and evaluation tests start an isolated HTTP server with in-memory SQLite. Browser tests need Google Chrome. Set BROWSER_CHANNEL to msedge for Microsoft Edge. GitHub Actions repeats these checks on pushes and pull requests.
 
-The [evaluation script](scripts/eval.js) creates a fresh user per supplied intent, streams a real Genie turn through HTTP and MCP, inspects persisted state, and follows previews with “yes”. It checks dish identities, quantities for the biryani requests, diet, allergens, budget, restaurant availability and premature orders. The first request also checks spice and ETA. For the mismatched restaurant it answers the clarification and checks that the injected restaurant still requires a preview. Refusals only earn credit where allowed. It records refusals for unavailable requested meals as misses.
+The [evaluation script](scripts/eval.js) seeds a separate in-memory web account per supplied intent, streams a real Genie turn through HTTP and MCP, inspects persisted state, and follows previews with “yes”. It checks dish identities, quantities for the biryani requests, diet, allergens, budget, restaurant availability and premature orders. The first request also checks spice and ETA. For the mismatched restaurant it answers the clarification and checks that the injected restaurant still requires a preview. Refusals only earn credit where allowed. It records refusals for unavailable requested meals as misses.
 
-| Local run on Windows, Node 26.15.1 | Measured result |
+| Local NLP.js run on Windows, Node 26.15.1 | Measured result |
 | --- | --- |
 | Task success | 35 / 40 (87.5%) |
 | Detected constraint violations | 0 |
 | Mean MCP tool calls per task | 3.20 |
-| Mean wall time per task | 169.28 ms |
+| Mean wall time per task | 194.10 ms |
 | Model API charges for the run | ₹0 |
 
 Timings include chat streaming, automated follow-ups and state checks, excluding initial startup, token creation and human think time. Local CPU, hosting and network costs are outside the API charge. [Per-task results](eval-results.json) are a snapshot. Rerunning overwrites the file and timing varies.

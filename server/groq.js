@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { tools } from './tools.js'
-import { items, places } from './commerce.js'
+import { items, places, menu } from './commerce.js'
 import { Problem } from './db.js'
 
 const SAFE_TOOLS = [
@@ -89,14 +89,16 @@ function compactResult(name, data) {
       dishes: data.dishes.slice(0, 8).map(compactDish),
     }
   }
-  if (name === 'preview_order' && data) {
-    const { confirmation_id, expires_at, ...safe } = data
-    return safe
+  // Omit addresses, order identifiers and checkout credentials from model context.
+  return {
+    items: data.items.map((d) => ({ ...compactDish(d), quantity: d.quantity })),
+    total: data.total,
+    eta: data.eta_minutes,
+    status: data.status,
   }
-  return data
 }
 
-function sanitizeArgs(name, rawArgs, u, state, latestCart, suitable) {
+function sanitizeArgs(name, rawArgs, u, state, latestCart, suitable, constraints) {
   const args =
     rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? { ...rawArgs } : {}
   const budget = state.cap ?? u.profile.budget
@@ -108,6 +110,7 @@ function sanitizeArgs(name, rawArgs, u, state, latestCart, suitable) {
       args.city = u.profile.city
       args.limit = Math.min(Number(args.limit) || 4, 5)
     }
+    Object.assign(args, constraints)
     args.diet = stricterDiet(effectiveDiet, args.diet)
     args.exclude_allergens = [
       ...new Set([
@@ -130,6 +133,9 @@ function sanitizeArgs(name, rawArgs, u, state, latestCart, suitable) {
     if (!r.is_open) throw new Problem(`${r.name} is closed.`)
     if (!suitable(dish, state)) {
       throw new Problem('Blocked by the user’s diet or allergen restrictions in this chat.')
+    }
+    if (!menu(u, { restaurant_id: r.id, ...constraints }).dishes.some((d) => d.id === dish.id)) {
+      throw new Problem('This dish does not match the requested spice level or delivery time.')
     }
     const existing = latestCart.items.find((d) => d.id === args.dish_id)
     const replaced = args.replace_dish_id
@@ -194,6 +200,7 @@ export async function runGroq({
   user: u,
   rawText,
   text,
+  filters,
   state,
   call,
   current,
@@ -202,6 +209,13 @@ export async function runGroq({
   reply,
   onMutate,
 }) {
+  const browsePattern =
+    /\b(show|browse|options|find|list|suggest|recommend|menu|explore|ideas|picks)\b/i
+
+  const constraints = {}
+  for (const key of ['max_eta_minutes', 'min_spice', 'max_spice']) {
+    if (filters[key] !== undefined) constraints[key] = filters[key]
+  }
   const budget = state.cap ?? u.profile.budget
   const history = Array.isArray(state.history) ? state.history.slice(-MAX_HISTORY) : []
   const messages = [
@@ -248,7 +262,9 @@ export async function runGroq({
           throw new Problem(`Tool "${name}" is not available to the assistant.`)
         }
         const parsed = tc?.function?.arguments ? JSON.parse(tc.function.arguments) : {}
-        const safeArgs = sanitizeArgs(name, parsed, u, state, latestCart, suitable)
+        if (name === 'add_to_cart' && browsePattern.test(text))
+          throw new Problem('Only show options. Do not edit the cart.')
+        const safeArgs = sanitizeArgs(name, parsed, u, state, latestCart, suitable, constraints)
         const result = await call(name, safeArgs)
         if (name === 'add_to_cart') {
           latestCart = result
@@ -287,11 +303,12 @@ export async function runGroq({
         content: JSON.stringify(payload),
       })
     }
+    if (previewData) break
   }
 
   // Record a compact conversation turn (without verbose tool payloads).
   const assistantLog = previewData
-    ? summary(previewData, false).text
+    ? 'Cart preview shown. Waiting for confirmation.'
     : finalText || (cartChanged ? 'Updated your cart.' : '')
   if (assistantLog) {
     state.history = [
@@ -334,9 +351,6 @@ export async function runGroq({
 
   const refusalPattern =
     /\b(no matching|couldn.?t find|cannot|can.?t|unavailable|not available|exceeds|over your|blocked|conflict|don.?t have|doesn.?t have)\b/i
-  const browsePattern =
-    /\b(show|browse|options|find|list|suggest|recommend|menu|explore|ideas|picks)\b/i
-
   if (searchChoices.length && !cartChanged && !refusalPattern.test(finalText)) {
     const listedPicks =
       /\n[-*]|\bhere are\b/i.test(finalText) ||

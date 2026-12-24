@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react'
+﻿import React, { useEffect, useState } from 'react'
 import { X, LogOut, LocateFixed, ShieldCheck, MapPin } from 'lucide-react'
 import { MapPicker } from './MapPicker.jsx'
 export const diets = {
@@ -11,13 +11,20 @@ const tags = ['peanut', 'tree_nut', 'dairy', 'gluten', 'soy', 'egg', 'shellfish'
 export const cities = ['Bengaluru', 'Mumbai', 'Chennai', 'Delhi', 'Hyderabad', 'Pune']
 export const initial = {
   city: 'Bengaluru',
-  address: 'City centre',
+  address: '',
   budget: 500,
   allergens: [],
   diet: 'veg',
 }
 export const display = (s) => s.replace('_', ' ').replace(/^./, (c) => c.toUpperCase())
 export function Modal({ title, close, children }) {
+  useEffect(() => {
+    function escape(e) {
+      if (e.key === 'Escape') close()
+    }
+    window.addEventListener('keydown', escape)
+    return () => window.removeEventListener('keydown', escape)
+  }, [close])
   return (
     <div
       className="veil"
@@ -37,45 +44,22 @@ export function Modal({ title, close, children }) {
     </div>
   )
 }
-export function Profile({ me, mode, close, save, logout }) {
+export function Profile({ me, mode, close, save, logout, pending }) {
   const [tab, setTab] = useState(mode)
   const [draft, setDraft] = useState(me.profile)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [locating, setLocating] = useState(false)
-  const [mapOpen, setMapOpen] = useState(false)
+  const [mapMode, setMapMode] = useState(null)
+  const back = () => setMapMode(null)
   function update(fields) {
     setDraft((d) => ({ ...d, ...fields }))
   }
-  function locate() {
-    if (!navigator.geolocation) return setError('Location is unavailable. Try Pick on map.')
-    setLocating(true)
-    setError('')
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        update({ lat: coords.latitude, lng: coords.longitude })
-        setLocating(false)
-        setMapOpen(true)
-      },
-      () => {
-        setLocating(false)
-        setError('Could not get your GPS location. Tap Pick on map to choose manually.')
-      },
-    )
-  }
-  async function handleLogout() {
-    setBusy(true)
-    setError('')
-    try {
-      await logout()
-    } catch (err) {
-      setError(err.message || 'Could not sign out. Please try again.')
-    } finally {
-      setBusy(false)
-    }
-  }
   async function submit(e) {
     e.preventDefault()
+    if (busy || pending) return
+    if (tab !== 'login' && !draft.address.trim())
+      return setError('Enter a delivery address or choose a map pin.')
+    setError('')
     setBusy(true)
     const values = Object.fromEntries(new FormData(e.currentTarget))
     try {
@@ -89,15 +73,35 @@ export function Profile({ me, mode, close, save, logout }) {
   return (
     <Modal
       title={
-        tab === 'login'
-          ? 'Welcome back'
-          : tab === 'signup'
-            ? 'Create an account'
-            : 'Your preferences'
+        mapMode
+          ? 'Choose delivery location'
+          : tab === 'login'
+            ? 'Welcome back'
+            : tab === 'signup'
+              ? 'Create an account'
+              : 'Your preferences'
       }
-      close={close}
+      close={
+        mapMode
+          ? back
+          : () => {
+              if (!busy) close()
+            }
+      }
     >
-      <form onSubmit={submit}>
+      {mapMode && (
+        <MapPicker
+          draft={draft}
+          useGPS={mapMode === 'gps'}
+          onCancel={back}
+          onConfirm={(location) => {
+            update(location)
+            setError('')
+            back()
+          }}
+        />
+      )}
+      <form hidden={!!mapMode} onSubmit={submit}>
         {tab !== 'profile' && (
           <>
             <label>
@@ -116,7 +120,11 @@ export function Profile({ me, mode, close, save, logout }) {
                 autoComplete={tab === 'login' ? 'current-password' : 'new-password'}
               />
             </label>
-            <small>Signing in opens the cart saved to that account.</small>
+            <small>
+              {tab === 'login'
+                ? 'Signing in opens your saved cart and orders.'
+                : 'Use a demo address and a unique password. Demo accounts may reset when the server restarts.'}
+            </small>
           </>
         )}
         {tab !== 'login' && (
@@ -132,7 +140,7 @@ export function Profile({ me, mode, close, save, logout }) {
                       city: e.target.value,
                       lat: undefined,
                       lng: undefined,
-                      address: 'City centre',
+                      address: '',
                     })
                   }
                 >
@@ -157,36 +165,33 @@ export function Profile({ me, mode, close, save, logout }) {
               Delivery address
               <input
                 value={draft.address}
+                placeholder="Building, street and area"
                 required
                 maxLength="180"
-                onChange={(e) =>
-                  update({ address: e.target.value, lat: undefined, lng: undefined })
-                }
+                onChange={(e) => update({ address: e.target.value })}
               />
             </label>
-            <div className="location-line row between">
-              <small>{draft.lat != null ? 'Using your map pin' : 'ETA from city centre'}</small>
-              <span className="row" style={{ gap: '12px' }}>
-                <button className="link" type="button" onClick={() => setMapOpen(true)}>
-                  <MapPin size={15} /> Pick on map
-                </button>
-                <button className="link" type="button" onClick={locate} disabled={locating}>
-                  <LocateFixed size={15} /> {locating ? 'Locating…' : 'Use GPS'}
-                </button>
-              </span>
+            <div className="location-line">
+              <button className="secondary" type="button" onClick={() => setMapMode('pin')}>
+                <MapPin size={15} /> Pick on map
+              </button>
+              <button className="secondary" type="button" onClick={() => setMapMode('gps')}>
+                <LocateFixed size={15} /> Use GPS
+              </button>
             </div>
-            {mapOpen && (
-              <MapPicker
-                city={draft.city}
-                initialLat={draft.lat}
-                initialLng={draft.lng}
-                onCancel={() => setMapOpen(false)}
-                onConfirm={({ lat, lng, address }) => {
-                  update({ lat, lng, address })
-                  setMapOpen(false)
-                  setError('')
-                }}
-              />
+            {draft.lat != null ? (
+              <div className="row between pin-status">
+                <small>Using your map pin</small>
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => update({ lat: undefined, lng: undefined })}
+                >
+                  Remove pin
+                </button>
+              </div>
+            ) : (
+              <small>ETA from city centre</small>
             )}
             <label>
               Diet
@@ -226,11 +231,17 @@ export function Profile({ me, mode, close, save, logout }) {
           </>
         )}
         {error && <div role="alert">{error}</div>}
-        <button className="primary" disabled={busy}>
-          {tab === 'login' ? 'Sign in' : tab === 'signup' ? 'Create account' : 'Save preferences'}
+        <button className="primary" disabled={busy || pending}>
+          {busy
+            ? 'Please wait…'
+            : tab === 'login'
+              ? 'Sign in'
+              : tab === 'signup'
+                ? 'Create account'
+                : 'Save preferences'}
         </button>
         {tab === 'profile' && me.email && (
-          <button type="button" className="text-link" disabled={busy} onClick={handleLogout}>
+          <button type="button" className="text-link" disabled={busy} onClick={logout}>
             <LogOut size={16} /> Sign out
           </button>
         )}
@@ -238,6 +249,7 @@ export function Profile({ me, mode, close, save, logout }) {
           <button
             type="button"
             className="text-link"
+            disabled={busy}
             onClick={() => {
               setTab(tab === 'login' ? 'signup' : 'login')
               setError('')

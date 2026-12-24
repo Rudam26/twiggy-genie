@@ -155,6 +155,7 @@ export function quantity(text) {
 }
 export function parse(text, intent) {
   let clean = text
+    .replace(/\b(?:no|without|avoid|skip|exclude) chicken\b/g, ' ')
     .replace(/biryanis/g, 'biryani')
     .replace(/dosas/g, 'dosa')
     .replace(/idlis/g, 'idli')
@@ -191,7 +192,11 @@ export function parse(text, intent) {
       },
     )
   }
-  if (/\b(?:nut[- ]free|no nuts|without nuts|allergic to nuts)\b/.test(text))
+  if (
+    /\b(?:nut[- ]free|(?:no|without|avoid|skip|exclude|allergic to|don.t want|not want|cannot eat|can.t eat) (?:any\s*)?nuts?)\b/.test(
+      text,
+    )
+  )
     exclude_allergens.push('tree_nut', 'peanut')
   const diet = /\bjain\b/.test(text)
     ? 'jain'

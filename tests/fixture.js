@@ -1,5 +1,6 @@
 ﻿process.env.DB_PATH = ':memory:'
 const { app } = await import('../server/app.js')
+const { createUser, issue, profileSchema } = await import('../server/db.js')
 export const server = app.listen(0, '127.0.0.1')
 await new Promise((resolve) => server.once('listening', resolve))
 export const url = 'http://127.0.0.1:' + server.address().port
@@ -22,6 +23,9 @@ export async function api(path, data, token, method = data ? 'POST' : 'GET') {
     : res.json()
 }
 export async function fresh(p = {}) {
-  return (await api('eval/token', { ...profile, ...p })).token
+  // Seed isolated web accounts in the in-memory test database. Signup is tested separately.
+  return issue(
+    createUser(profileSchema.parse({ ...profile, ...p }), crypto.randomUUID() + '@example.com'),
+  )
 }
 export const say = async (token, message) => (await api('chat', { message }, token)).at(-1)
