@@ -281,16 +281,14 @@ async function decide(u, text, state, call, selection, rawText = text, useGroq =
           result.kind === 'clarify' &&
           !result.choices?.length &&
           hasConcreteFilter &&
-          !/\b(?:show|browse|options|find|list|suggest|recommend|menu|explore|ideas)\b/.test(
-            text,
-          ) &&
           !/^(?:i am|i'm|i’m|no |without |allergic |avoid |exclude |bina )/.test(text) &&
           !/no |couldn.t find|unavailable|sorry|allerg|exceeds|over your|limit|blocked|ignore/i.test(
             result.text,
           )
         ) {
           const direct = await decide(u, text, state, call, selection, rawText, false)
-          if (direct.kind === 'preview') return { ...direct, fallback: 'groq_clarify' }
+          if (direct.kind === 'preview' || direct.kind === 'options')
+            return { ...direct, fallback: 'groq_clarify' }
         }
         return { ...result, engine: 'groq' }
       } catch (err) {

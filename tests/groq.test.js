@@ -398,3 +398,21 @@ test('concrete filtered requests recover when Groq asks an unnecessary question'
   assert.equal(r.cart.restaurant.cuisine, 'Desserts')
   assert.ok(!r.cart.items[0].allergens.includes('tree_nut'))
 })
+
+test('browse requests with a cuisine recover option cards when Groq asks instead of searching', async () => {
+  handler = (_req, res) =>
+    replyMessage(res, {
+      role: 'assistant',
+      content: 'What kind of dessert are you craving—fruity, chocolatey, or Indian sweet?',
+    })
+  const t = await fresh({ city: 'Bengaluru', diet: 'veg', allergens: [], budget: 500 })
+  const r = await say(t, 'show me desserts')
+  assert.equal(r.engine, 'nlpjs')
+  assert.equal(r.fallback, 'groq_clarify')
+  assert.equal(r.kind, 'options')
+  assert.ok(r.choices.length > 0)
+  const cheapest = Math.min(...r.choices.map((c) => c.price))
+  const pick = await say(t, 'cheapest one')
+  assert.equal(pick.kind, 'preview')
+  assert.equal(pick.cart.total, cheapest)
+})
