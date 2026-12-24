@@ -103,6 +103,26 @@ try {
   await visible('Using your map pin')
   await click('Close')
   await shot('signed-in')
+  let finishReset
+  const resetReady = new Promise((resolve) => {
+    finishReset = resolve
+  })
+  await page.route(
+    '**/api/chat/reset',
+    async (route) => {
+      await resetReady
+      await route.continue()
+    },
+    { times: 1 },
+  )
+  await click('New chat')
+  await page.getByLabel('Message Genie').fill('hey')
+  assert.ok(await button('Send message').isDisabled())
+  finishReset()
+  await click('Send message')
+  await page.locator('.reply').waitFor()
+  await visible('hey')
+  await click('New chat')
   await click('South Indian')
   await page.locator('.choice').first().waitFor()
   await shot('options')

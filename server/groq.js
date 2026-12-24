@@ -210,7 +210,7 @@ export async function runGroq({
   onMutate,
 }) {
   const browsePattern =
-    /\b(show|browse|options|find|list|suggest|recommend|menu|explore|ideas|picks)\b/i
+    /\b(show|browse|options|find|list|suggest|recommend|recommendations|menu|explore|ideas|picks)\b/i
 
   const constraints = {}
   for (const key of ['max_eta_minutes', 'min_spice', 'max_spice']) {
@@ -249,7 +249,7 @@ export async function runGroq({
     })
 
     if (!toolCalls.length) {
-      finalText = (assistant.content || '').trim()
+      finalText = (assistant.content || '').replaceAll('**', '').trim()
       break
     }
 
@@ -304,12 +304,20 @@ export async function runGroq({
       })
     }
     if (previewData) break
+    // The web client displays prices, dish details and add buttons from the actual tool results.
+    if (searchChoices.length && browsePattern.test(text)) {
+      finalText = 'Here are some picks that fit your preferences. Tap + to add a dish.'
+      break
+    }
   }
 
   // Record a compact conversation turn (without verbose tool payloads).
   const assistantLog = previewData
     ? 'Cart preview shown. Waiting for confirmation.'
-    : finalText || (cartChanged ? 'Updated your cart.' : '')
+    : searchChoices.length && browsePattern.test(text)
+      ? 'Showed these options in order: ' +
+        searchChoices.map((d) => d.name + ' (' + d.id + ')').join(', ')
+      : finalText || (cartChanged ? 'Updated your cart.' : '')
   if (assistantLog) {
     state.history = [
       ...history,

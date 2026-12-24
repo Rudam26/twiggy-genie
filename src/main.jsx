@@ -641,11 +641,18 @@ function Workspace({ account, logout }) {
   }
   async function reset() {
     if (busy) return
-    await api('chat/reset', {})
-    setMessages([])
+    setBusy(true)
     setInput('')
-    open('')
+    mic.current?.abort()
+    window.speechSynthesis?.cancel()
     box.current?.focus()
+    try {
+      await api('chat/reset', {})
+      setMessages([])
+      open('')
+    } finally {
+      setBusy(false)
+    }
   }
   function voice() {
     if (listening) {

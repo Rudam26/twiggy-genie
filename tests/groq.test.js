@@ -135,6 +135,26 @@ test('asking to browse never lets the model change the cart', async () => {
   assert.equal((await api('me', null, t)).cart.items.length, 0)
 })
 
+test('browsing shows verified cards without asking the model to repeat the menu', async () => {
+  handler = (_, res, i) =>
+    replyMessage(
+      res,
+      i === 0
+        ? {
+            role: 'assistant',
+            tool_calls: [toolCall('search', 'search_restaurants', { cuisine: 'South Indian' })],
+          }
+        : { role: 'assistant', content: 'Here are some picks: **Dosa**' },
+    )
+  const t = await fresh()
+  const result = await say(t, 'show me South Indian options')
+  assert.equal(result.kind, 'options')
+  assert.ok(result.choices.length > 0)
+  assert.equal(received.length, 1)
+  assert.ok(!result.text.includes('**'))
+  assert.equal((await say(t, 'first')).kind, 'preview')
+})
+
 test('auto-preview runs when Groq mutates the cart but forgets preview_order', async () => {
   let step = 0
   handler = (_req, res) => {
