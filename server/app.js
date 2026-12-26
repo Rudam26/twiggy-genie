@@ -19,10 +19,20 @@ import {
   one,
 } from './db.js'
 import { execute, mcp } from './tools.js'
-import { updateProfile, history, cart, setLimits, search, menu, edit, track } from './commerce.js'
+import {
+  updateProfile,
+  history,
+  cart,
+  limits,
+  setLimits,
+  search,
+  menu,
+  edit,
+  track,
+} from './commerce.js'
 import { chat, expireChats, forget } from './genie.js'
 import { groqEnabled } from './groq.js'
-import { invite, revoke, join } from './group.js'
+import { invite, revoke, join, breakdown } from './group.js'
 
 export const app = express()
 app.disable('x-powered-by')
@@ -103,9 +113,38 @@ app.post('/api/logout', (req, res) => {
   forget(req.token)
   res.json({ ok: true })
 })
+function basket(u) {
+  return {
+    ...cart(u),
+    rules: limits(u.id),
+    members: breakdown(u.id),
+    canUndo: !!one('SELECT 1 FROM cart_undo WHERE user_id=? AND revision=?', u.id, u.revision),
+  }
+}
 app.get('/api/me', (req, res) => {
   const u = user(req.uid)
-  res.json({ email: u.email, profile: u.profile, cart: cart(u), orders: history(u) })
+  res.json({ email: u.email, profile: u.profile, cart: basket(u), orders: history(u) })
+})
+app.post('/api/cart/switch', (req, res) => {
+  const input = z
+    .strictObject({
+      revision: z.int().nonnegative(),
+      dish_id: z.string(),
+      quantity: z.int().min(1).max(50),
+    })
+    .parse(req.body)
+  atomic(() => edit(user(req.uid), input, { switching: true }))
+  forget(req.token)
+  res.json(basket(user(req.uid)))
+})
+app.post('/api/chat/release', (req, res) => {
+  const key = z.string().parse(req.body.key)
+  const rules = limits(req.uid)
+  if (['cap', 'unitPrice', 'diet', 'noChicken'].includes(key)) delete rules[key]
+  else rules.exclude_allergens = rules.exclude_allergens.filter((a) => a !== key)
+  setLimits(req.uid, rules)
+  forget(req.token)
+  res.json(basket(user(req.uid)))
 })
 app.get('/api/explore', (req, res) => {
   const u = user(req.uid)
@@ -132,8 +171,10 @@ app.post('/api/reorder', (req, res) => {
   atomic(() => {
     const u = user(req.uid)
     if (cart(u).items.length) throw new Problem('Clear your cart before repeating an order.')
-    for (const d of track(u, { order_id: id }).items)
-      edit(u, { dish_id: d.id, quantity: d.quantity })
+    edit(u, {
+      action: 'batch',
+      lines: track(u, { order_id: id }).items.map((d) => ({ dish_id: d.id, quantity: d.quantity })),
+    })
   })
   res.json(cart(user(req.uid)))
 })
@@ -243,7 +284,7 @@ app.get('/api/orders/events', (req, res) => {
     if (!one('SELECT 1 FROM sessions WHERE digest=? AND expires>?', hash(req.token), Date.now()))
       return res.end()
     const orders = history({ id: req.uid })
-    const data = JSON.stringify({ orders, cart: cart(user(req.uid)) })
+    const data = JSON.stringify({ orders, cart: basket(user(req.uid)) })
     if (last !== data) {
       res.write('data: ' + data + '\n\n')
       last = data

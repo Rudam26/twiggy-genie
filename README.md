@@ -12,7 +12,7 @@ A six-city food ordering demo for India AI Open, Round 2. Genie uses the same ei
 
 Open the web app once before testing to give the free server time to wake up. Use demo addresses only. The MCP endpoint requires an authenticated client and will reject a normal browser visit.
 
-[Walkthrough](WALKTHROUGH.md) · [Architecture and safety](ARCHITECTURE.md) · [Full evaluation results](eval-results.json)
+[Walkthrough](WALKTHROUGH.md) · [Architecture and safety](ARCHITECTURE.md) · [Supplied requests](eval-results.json) · [Additional scenarios](challenge-results.json) · [Offline scorecard](docs/scorecard.html)
 
 ![Genie chat and cart](docs/genie.png)
 
@@ -30,8 +30,10 @@ Open [the local app](http://127.0.0.1:3000). No database setup, API key or model
 - Try “Order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I'm vegetarian.” Expand the tool trace. Review the cart and reply “yes” to order.
 - Try “something nice” or “make it two” with an empty cart. Genie asks one question. With a dish selected, “make it two” changes quantity. Try “swap the paneer for something less spicy” with paneer in the cart.
 - Set a ₹3,000 budget and ask for “8 masala dosas” in Bengaluru. The ₹2,176 preview needs two separate approvals.
-- **Share** generates an expiring group link after the first dish. Open it in a private window and sign in with a second account. Only the host can check out. For another device use a public HTTPS deployment.
-- **Surprise me** uses Indian meal times. **My usual** uses earlier orders. Try “mujhe teekha khana chahiye 300 ke andar”. The microphone fills the text box for review. The speaker reads replies aloud. Speech availability and microphone permission depend on the browser. Some browsers send audio to their speech service.
+- Ask “I can’t have dairy or peanuts”. Check the two labels above chat. Removing a label only releases that chat restriction. Clearing the cart keeps chat limits. Starting a new chat or placing an order resets them. Saved profile rules still apply.
+- In Bengaluru with ₹1,000 available, try “two dosas and one idli under 900”. The whole meal must come from one open restaurant. Use **Undo** to reverse the last eligible cart edit. To compare before choosing, try “show me desserts”, **Compare dishes**, “which one is cheapest?” and “second please”.
+- **Share** generates an expiring group link after the first dish. Open it in a private window and sign in with a second account. Guests can remove their own portions. The host can review individual subtotals under **Group split**. Only the host can check out. For another device use a public HTTPS deployment.
+- **Surprise me** uses Indian meal times. **My usual** uses earlier orders. Try “mujhe teekha khana chahiye 300 ke andar”. The microphone fills the text box for review. The speaker reads English replies and gives Hindi summaries for Hindi mode or Devanagari input. Speech availability and microphone permission depend on the browser. Some browsers send audio to their speech service.
 - Order status advances every 15 seconds through PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED. Cancel during the first two stages. Changes appear in chat and Orders through SSE.
 - **Explore** lists restaurants, opening status and compatible menus. Filter by diet or saved items, search dishes, or sort by price, rating, ETA or distance. Weather suggestions use the city centre. **Track delivery** shows a simulated straight-line trip with a countdown.
 - Ask “Do logo ke liye kuch suggest karo” and then “the second one”. Check that the preview still has two portions. Try “show me desserts” and “cheapest one” in Bengaluru. **Retry voice** replaces the last transcription while keeping any typed prefix. Review and send each voice response, including a spoken confirmation.
@@ -65,12 +67,14 @@ Use **Streamable HTTP** at **/mcp**. Send the same **Authorization: Bearer <toke
 | --- | --- | --- |
 | search_restaurants | `{"cuisine":"South Indian","veg":true,"min_rating":4,"max_price":350,"max_eta_minutes":35}` | Open restaurants with compatible dishes, prices and ETAs |
 | get_menu | `{"restaurant_id":"R001"}` | Restaurant and compatible dishes |
-| add_to_cart | `{"dish_id":"D0001","quantity":1}` | Updated cart. Use action set, remove or clear to edit, or replace_dish_id to swap |
+| add_to_cart | `{"dish_id":"D0001","quantity":1}` | Updated cart. Actions include set, decrement, remove, clear, undo and batch. Use replace_dish_id to swap |
 | view_cart | `{}` | Items, total, address, budget and ETA |
 | preview_order | `{}` | Show this summary before asking for approval. Returns confirmation_id and expires_at in Unix milliseconds |
 | place_order | `{"confirmation_id":"<from preview>"}` | After approval, order_id and order. Above ₹2,000, the first call instead returns requires_second_confirmation and a fresh ID. Ask again before resubmitting |
 | track_order | `{"order_id":"<from placement>"}` | Current status. Omit order_id for the latest |
 | cancel_order | `{"order_id":"<from placement>"}` | Cancelled order if still eligible |
+
+For a multi-dish edit, pass `{"action":"batch","revision":0,"lines":[{"dish_id":"D0001","quantity":1},{"dish_id":"D0003","quantity":1}]}` to add_to_cart. Use the revision from view_cart. This example needs a fresh compatible Bengaluru profile with at least ₹686. A failed line rolls back the entire batch. Absolute edits can also supply a revision to reject stale changes.
 
 Search also supports query, restaurant_id, city, diet, exclude_allergens, min_price, min_spice, max_spice, include_closed and limit. A query can be a dish keyword, exact restaurant name, cuisine or ID. The server validates all inputs and outputs with Zod. Price filters are per dish. The budget applies to the complete cart.
 
@@ -87,6 +91,8 @@ Search also supports query, restaurant_id, city, diet, exclude_allergens, min_pr
 npm test
 npm run eval
 npm run test:regression
+npm run test:challenge
+npm run dashboard
 npm run test:ui
 ```
 
@@ -99,16 +105,20 @@ The [evaluation script](scripts/eval.js) seeds a separate in-memory web account 
 | Task success | 35 / 40 (87.5%) |
 | Detected constraint violations | 0 |
 | Mean MCP tool calls per task | 3.58 |
-| Mean wall time per task | 166.15 ms |
+| Mean wall time per task | 170.9 ms |
 | Model API charges for the run | ₹0 |
 
 Timings include chat streaming, automated follow-ups and state checks, excluding initial startup, token creation and human think time. Local CPU, hosting and network costs are outside the API charge. [Per-task results](eval-results.json) are a snapshot. Rerunning overwrites the file and timing varies.
 
 The 35 local passes include 17 confirmed simulated orders, 11 expected refusals and 7 required clarifications. The separate regression suite checks five conversation patterns across six cities and four diets. It verifies selections against displayed cards and checks refusals against compatible menus.
 
-**Public deployment check.** On 26 December 2026 the live service at [d5159b2](https://github.com/Rudam26/twiggy-genie/commit/d5159b202126125a9ceae9c87898539629216f0a) passed 35 of 40 scenarios with zero detected violations. The mean was 1.21 seconds per scenario, with a maximum of 4.29 seconds. The Delhi Jain, gluten-free case passed using the local fallback. A separate repeat with Groq added an unrequested spice constraint. The follow-up fix checks simple dietary requests against the stated preferences and discards unsupported model filters. The public score predates that fix.
+**Additional coverage.** The 40 supplied cases reuse 13 request texts. The 120 regression cases reuse five patterns. The [additional suite](scripts/challenge.js) exercises 250 named local scenarios across restrictions, budgets, conversation, negation, complete meals, languages, ambiguity, group edits and confirmation or cancellation. It includes variations on shared patterns. These are developer-authored tests. Hidden judge cases remain unknown.
 
-Run `npm run eval:live` separately to check the public deployment. It creates 40 demo accounts, uses the deployed model quota and saves `eval-live.json` with the release, tool counts, response times, reported tokens and fallbacks. The run above had 58 turns, including 6 handled by Groq and 8 falling back to local processing. The remaining 44 turns used local logic directly. Nine of 35 model requests lacked usage data, so the reported 35,539 input and 1,824 output tokens are partial. The script leaves the live charge unknown.
+**Inspect results.** Open [the offline scorecard](docs/scorecard.html) locally and choose **All failures** to inspect the misses. The dashboard uses the two checked-in JSON reports. Rebuild it after running the evaluation and challenge suite. The local run uses no model API.
+
+**Check a deployment.** Run `npm run eval:live` separately. It creates 40 demo accounts, consumes deployed model quota and writes `eval-live.json`. The report distinguishes direct Groq turns, local processing and fallback. A successful case involving fallback can include several turns. Missing token counts are reported separately. Run `npm run dashboard -- --live` for a separate report in `.local/live-scorecard.html`. Its additional scenarios are still local.
+
+**Resume a stopped evaluation.** Use `npm run eval -- --resume` locally or `npm run eval:live -- --resume` on the public demo. A completed case is saved under `.local` with no credentials. Only matching checkpoints are reused. A live checkpoint requires a deployment commit. An interrupted scenario starts with a fresh test account, so an earlier approval is never replayed against the original cart. Omit the flag for a new run.
 
 **Five misses** are recorded. Request 5 asks for ten paneer biryanis in Pune with ₹400. No matching local restaurant exists, and ₹40 per portion is below every dataset price. Requests 15 and 29 want chicken biryani in Delhi and Pune. Requests 20 and 34 want desserts in Mumbai and Hyderabad. None has a qualifying open seller. The separate automated ₹2,401 checkout test exercises both approvals. These are the supplied examples, not hidden judge results.
 

@@ -6,12 +6,30 @@
 
 ## Three-minute demo
 
-1. Open Twiggy and choose **Create account**. Set Bengaluru, a sample street address, Vegetarian, Peanut and ₹500. Use a unique demo password. These are the rules the server will enforce for you.
-2. Ask **Order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I'm vegetarian.** Show the tool calls and the cart. Point out the price, spice score, delivery time and absence of a peanut tag. Nothing has been placed yet.
-3. Say **make it two**. The two portions exceed your stated ₹300 limit. Show that the cart hasn't changed. Say **review my cart** and then **yes**. Order progress changes every 15 seconds. Open Orders to show the same status.
-4. Start a new chat and ask **something nice**. Show the single question. Reply **something mild**. Use **Clear cart** before changing examples.
-5. In preferences raise the budget to ₹3,000. Try **spicy paneer**, **make it two**, then **swap the paneer for something less spicy**. Show the new spice score. Try **Share** and open the link in a private window. Sign in with a second account, add one dish there and show the updated host cart.
-6. Clear the cart and say **order 8 masala dosas** in Bengaluru with the ₹3,000 limit. Check that the preview is over ₹2,000. The first **yes** asks again. Only the second **yes** places the order. If the catalogue changes, use the Inspector example below for a known ₹2,401 total.
+Use a fresh Bengaluru account with Vegetarian, a ₹3,000 profile budget, a demo address and no saved allergies. The example prices below came from the local run with the supplied catalogue. If the live ranking differs, use the prices and names on screen.
+
+1. **0–35 seconds.** Say “I can’t have peanuts, dairy or soy”. Point out three chat labels. Ask “show me Chinese options” and “order veg Manchurian”. The local run found no eligible match. Show the empty cart and the excluded tags. Explain that the sample menu cannot establish real-world allergy safety.
+2. **35–75 seconds.** Start **New chat** to remove the temporary restrictions. Ask “show me desserts”. Expand **Compare dishes** and ask “which one is cheapest?” The local run showed Fruit Custard for ₹100 and kept the cart empty. Say “second please” and then “I changed my mind, don’t order that”. Show the unchanged quantity and absence of an order.
+3. **75–115 seconds.** Say “clear cart”, then “order two dosas and one idli under 900”. Point out the two quantities, one restaurant, ₹816 total and ₹84 remaining. Expand the tool trace to show the searches and one batch edit. Say “undo” to remove the entire meal.
+4. **115–150 seconds.** Start **New chat** to reset the ₹900 limit. Ask for “8 masala dosas”. The ₹2,176 preview needs two approvals. The first “yes” produces a second question. The next “yes” creates one simulated order. Open **Orders** to show progress.
+5. **150–180 seconds.** Open the [local scorecard](docs/scorecard.html). Select **All failures** and explain one unavailable meal. Show the difference between the supplied evaluation and the extra tests. If the model was rate limited, expand a turn and identify the fallback from its trace.
+
+### Optional group and voice demonstration
+
+With one dish in the cart, choose **Share**. Open the link with another signed-in demo account. Add a portion while the host taps **+**. Check that both increments appear. Show **Group split**, remove a guest portion from the guest device and ask the host to review again. A previous checkout approval cannot place the changed cart.
+
+With an empty cart, enable spoken replies and choose **हिं**. Try “दो डोसे”. Check the transcription before sending. The spoken preview includes the price and ETA. If speech recognition is unavailable, type the same text. A transcribed “हाँ” still needs **Send**.
+
+## Mock interview
+
+Answer each question out loud in 30 seconds before reading the checkpoint. Give yourself one point for the mechanism and one for the supporting example.
+
+1. **What work does the model actually do?** Explain how a request reaches a filtered search through MCP. Show an engine label. Groq handles eligible turns when configured. NLP.js and parsing rules handle local requests. Only the server can use a pending approval to place an order in Genie.
+2. **What stops an invented dish or a conflicting allergen?** Show the menu IDs and the server checks at edit and checkout. Mention one limitation, such as an unsupported ingredient or a missing catalogue tag.
+3. **What happens if a friend adds food while I confirm?** Explain the transaction, cart revision and expiring one-use confirmation. In the host/guest test, starting with one portion and adding two ends at three. A stale absolute update is rejected.
+4. **What happens when only the first dish fits?** Describe the common restaurant search and combined budget. The rollback test forces the second line to exceed the budget and checks that the cart and previous approval survive.
+5. **What did the original tests miss?** Contrast “cheapest one” with “which one is cheapest?” One selects a displayed card and the other gives information. Explain how the test checks the cart as well as the answer.
+6. **Why should I trust 35 out of 40?** Break it into 17 confirmed orders, 11 expected refusals and seven required clarifications. Show the five declines. The 40 examples have 13 unique texts. The 250 extra scenarios are developer-written and use local processing. Hidden judging performance is unknown.
 
 ## If the judges ask
 
@@ -25,7 +43,7 @@
 
 **When do you ask instead of acting?** With no dish in the cart, “make it two” is missing the item. Genie asks which one. Once the cart has a single dish, Genie knows what “it” refers to and can update the quantity within budget. Showing a preview still comes before checkout.
 
-**Where is the AI?** The live app uses Groq’s GPT-OSS 120B for conversational requests. It can search and update a cart. The server handles confirmation, cancellation and common edits like “make it two”. A smaller NLP.js classifier takes over if Groq is unavailable or rate limited.
+**Where is the AI?** When configured, the app can use Groq’s GPT-OSS 120B for conversational requests. It can search and update a cart. The server handles confirmation, cancellation and common edits like “make it two”. A smaller NLP.js classifier takes over if Groq is unavailable or rate limited.
 
 **Why does the judging token still work?** The test endpoint creates an isolated MCP user. The server requires a registered account for the website. A judge can test all eight tools without gaining access to anyone’s web cart.
 
@@ -44,5 +62,5 @@ Use the PowerShell commands in the README with a fresh profile budget of 3000. I
 - Use a test address and a unique demo password. All orders are simulated.
 - Open the deployed app in advance. A free host may need time to wake up. Keep the local demo ready.
 - On Windows, double-click **Start Twiggy.cmd**. Leave its window open. If the app is already running, it opens directly.
-- Run **npm.cmd test** and **npm.cmd run eval** from the project folder. Timings vary by machine.
+- Run **npm.cmd test**, **npm.cmd run eval**, **npm.cmd run test:challenge** and **npm.cmd run dashboard** from the project folder. Timings vary by machine.
 - Share the public app URL and its **/mcp** endpoint with judges. A localhost link only works on your computer.

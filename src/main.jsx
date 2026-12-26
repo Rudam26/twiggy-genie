@@ -84,14 +84,49 @@ async function stream(path, options, onData) {
   if (!res.ok) throw new Error((await res.json()).error)
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
   let buffer = ''
+  let completed = false
   while (true) {
     const { done, value } = await reader.read()
     if (done) break
     const parts = (buffer + value).split('\n')
     buffer = parts.pop()
     for (const line of parts)
-      if (line && !line.startsWith(':')) onData(JSON.parse(line.replace(/^data: /, '')))
+      if (line && !line.startsWith(':')) {
+        const data = JSON.parse(line.replace(/^data: /, ''))
+        if (data.type === 'done') completed = true
+        onData(data)
+      }
   }
+  if (path === 'chat' && !completed) throw new Error('Incomplete response')
+}
+function hindiReply(event) {
+  if (event.cart) {
+    const c = event.cart
+    const dishes = c.items.map((d) => d.quantity + ' ' + d.name).join(' और ')
+    return (
+      dishes +
+      '। कुल ' +
+      c.total +
+      ' रुपये। लगभग ' +
+      c.eta_minutes +
+      ' मिनट में ' +
+      c.address +
+      '। ' +
+      (event.kind === 'second' ? 'दो हज़ार से ज़्यादा है, फिर से पुष्टि करें।' : 'क्या मैं ऑर्डर कर दूँ?')
+    )
+  }
+  if (event.kind === 'placed') return 'आपका ऑर्डर हो गया है।'
+  if (event.kind === 'cancelled') return 'आपका ऑर्डर रद्द हो गया है।'
+  if (event.kind === 'declined') return 'कोई ऑर्डर नहीं किया गया।'
+  if (event.kind === 'empty') return 'कार्ट खाली है।'
+  if (event.kind === 'refuse') return 'यह अनुरोध पूरा नहीं हुआ। कृपया स्क्रीन पर कारण देखें।'
+  if (event.choices?.length)
+    return (
+      'आपके विकल्प हैं। ' +
+      event.choices.map((d) => d.name + ' ' + d.price * (event.optionQty ?? 1) + ' रुपये').join('। ')
+    )
+  if (event.kind === 'clarify') return 'कृपया स्क्रीन पर सवाल देखें और अपनी पसंद बताएं।'
+  return 'कृपया स्क्रीन पर जानकारी देखें।'
 }
 function Photo({ name }) {
   const index = photos.indexOf(name)
@@ -227,13 +262,41 @@ function Cart({ me, open, edit, send, busy, previewed }) {
               ))}
             </div>
             <div className="checkout">
+              {cart.members?.length > 0 && (
+                <details className="shares">
+                  <summary>Group split · {cart.members.length} guests</summary>
+                  {cart.members.map((m, i) => (
+                    <div key={i}>
+                      <b>
+                        {m.label} · {money(m.subtotal)}
+                      </b>
+                      <small>{m.lines.map((d) => d.qty + ' × ' + d.name).join(', ')}</small>
+                    </div>
+                  ))}
+                  <strong>
+                    Your share ·{' '}
+                    {money(cart.total - cart.members.reduce((s, m) => s + m.subtotal, 0))}
+                  </strong>
+                </details>
+              )}
+              <div className="row between balance">
+                <small>
+                  {money(Math.abs(cart.budget - cart.total))}{' '}
+                  {cart.total > cart.budget ? 'over budget' : 'remaining'}
+                </small>
+                {cart.canUndo && (
+                  <button disabled={busy} className="link" onClick={() => send('Undo')}>
+                    Undo
+                  </button>
+                )}
+              </div>
               <div className="row between">
                 <h3>Total</h3>
                 <h3>{money(cart.total)}</h3>
               </div>
               <button
                 className="primary"
-                disabled={busy}
+                disabled={busy || cart.total > cart.budget}
                 onClick={() => send(previewed ? 'Yes' : 'Review my cart')}
               >
                 {previewed ? 'Yes, place order' : 'Review order'} <ChevronRight size={17} />
@@ -319,6 +382,14 @@ function Message({ m, send, orders, cancel, latest, busy, track }) {
                 {m.tools.length} tool {m.tools.length === 1 ? 'call' : 'calls'}{' '}
                 <ChevronDown size={14} />
               </summary>
+              <small>
+                {m.engine === 'groq'
+                  ? 'Groq'
+                  : m.fallback
+                    ? 'Local fallback · ' + m.fallback
+                    : 'Local processing'}
+                {m.usage?.requests ? ' · ' + m.usage.requests + ' model requests' : ''}
+              </small>
               {m.tools.map((t, i) => (
                 <div key={i} className="trace">
                   {t.ok === undefined ? (
@@ -353,6 +424,31 @@ function Message({ m, send, orders, cancel, latest, busy, track }) {
               ))}
             </div>
           )}
+          {m.choices?.length > 1 && (
+            <details className="comparison">
+              <summary>Compare dishes</summary>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Dish</th>
+                    <th>Total</th>
+                    <th>ETA</th>
+                    <th>Spice</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {m.choices.map((d) => (
+                    <tr key={d.id}>
+                      <td>{d.name}</td>
+                      <td>{money(d.price * (m.optionQty ?? 1))}</td>
+                      <td>{d.eta_minutes}m</td>
+                      <td>{d.spice_level}/5</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </details>
+          )}
           {m.choices?.map((d) => (
             <div className="choice row" key={d.id}>
               <Photo name={d.restaurant.cuisine} />
@@ -368,6 +464,7 @@ function Message({ m, send, orders, cancel, latest, busy, track }) {
                   {d.veg_type} · Spice {d.spice_level}/5{' '}
                   {d.allergens.length ? ' · ' + d.allergens.join(', ') : ''}
                 </small>
+                {m.why?.[d.id] && <small className="match-reasons">{m.why[d.id]}</small>}
               </div>
               <b>{money(d.price * (m.optionQty ?? 1))}</b>
               <button
@@ -405,6 +502,7 @@ function Message({ m, send, orders, cancel, latest, busy, track }) {
                   </small>
                 </div>
               ))}
+              {m.reasons && <small className="match-reasons">{m.reasons.join(' · ')}</small>}
               {latest && (
                 <div className="row">
                   <button className="primary" disabled={busy} onClick={() => send('Yes')}>
@@ -556,6 +654,9 @@ function Workspace({ account, logout }) {
   const [listening, setListening] = useState(false),
     [sound, setSound] = useState(false)
   const [language, setLanguage] = useState('en-IN')
+  const [switchTo, setSwitch] = useState(null)
+  const [groupNote, note] = useState('')
+  const lastMembers = useRef(null)
   const [voicePrefix, setVoicePrefix] = useState(null)
   const [tracked, setTracked] = useState('')
   const delivery = me.orders.find((o) => o.order_id === tracked)
@@ -609,6 +710,11 @@ function Workspace({ account, logout }) {
       stream('orders/events', { signal: controller.signal }, (data) => {
         if (controller.signal.aborted) return
         setOnline(true)
+        const shares = JSON.stringify(data.cart.members)
+        if (!data.cart.items.length) note('')
+        else if (lastMembers.current && lastMembers.current !== shares)
+          note('Group cart updated. Review your total before confirming.')
+        lastMembers.current = shares
         setMe((m) => (data.cart.revision < m.cart.revision ? m : { ...m, ...data }))
         setMessages((ms) => {
           const preview = ms.at(-1)?.cart
@@ -638,10 +744,21 @@ function Workspace({ account, logout }) {
       return () => clearTimeout(timer)
     }
   }, [error])
+  useEffect(() => {
+    if (groupNote) {
+      const timer = setTimeout(() => note(''), 5000)
+      return () => clearTimeout(timer)
+    }
+  }, [groupNote])
   const updateLast = (fn) => setMessages((ms) => [...ms.slice(0, -1), fn(ms.at(-1))])
   async function send(value, selection) {
     const question = value.trim()
     if (!question || busy || listening) return
+    if (selection && me.cart.restaurant && selection.restaurant_id !== me.cart.restaurant.id) {
+      setSwitch({ ...selection, revision: me.cart.revision })
+      open('switch')
+      return
+    }
     setVoicePrefix(null)
     open('')
     setBusy(true)
@@ -665,14 +782,16 @@ function Workspace({ account, logout }) {
           })
           if (event.type === 'done' && sound && window.speechSynthesis) {
             speechSynthesis.cancel()
-            const say = new SpeechSynthesisUtterance(event.text)
-            say.lang = 'en-IN'
+            const hindi = language === 'hi-IN' || /[\u0900-\u097f]/.test(question)
+            const say = new SpeechSynthesisUtterance(hindi ? hindiReply(event) : event.text)
+            say.lang = hindi ? 'hi-IN' : 'en-IN'
             speechSynthesis.speak(say)
           }
         },
       )
       await refresh()
     } catch (e) {
+      await refresh().catch(() => {})
       setError(e.message)
       updateLast((m) => ({
         ...m,
@@ -685,7 +804,11 @@ function Workspace({ account, logout }) {
   async function edit(d, delta) {
     setBusy(true)
     try {
-      await api('tools/add_to_cart', { action: 'set', dish_id: d.id, quantity: d.quantity + delta })
+      await api('tools/add_to_cart', {
+        action: delta > 0 ? 'add' : 'decrement',
+        dish_id: d.id,
+        quantity: 1,
+      })
       await refresh()
       setMessages((ms) => ms.map((m) => ({ ...m, stale: true })))
     } catch (e) {
@@ -705,6 +828,7 @@ function Workspace({ account, logout }) {
   async function reset() {
     if (busy) return
     setBusy(true)
+    note('')
     setInput('')
     setVoicePrefix(null)
     mic.current?.abort()
@@ -769,7 +893,45 @@ function Workspace({ account, logout }) {
     }
   }
   const latest = messages.at(-1)
-  const previewed = !latest?.stale && ['preview', 'second'].includes(latest?.kind)
+  const previewed =
+    !latest?.stale &&
+    latest?.cart?.revision === me.cart.revision &&
+    ['preview', 'second'].includes(latest?.kind)
+  const rules = me.cart.rules ?? {}
+  const chips = [
+    ['diet', rules.diet],
+    ['cap', rules.cap != null ? money(rules.cap) + ' limit' : null],
+    ['unitPrice', rules.unitPrice != null ? money(rules.unitPrice) + ' each' : null],
+    ['noChicken', rules.noChicken ? 'No chicken' : null],
+    ...(rules.exclude_allergens ?? []).map((a) => [a, 'No ' + display(a)]),
+  ].filter(([, v]) => v)
+  async function releaseRule(key) {
+    setBusy(true)
+    try {
+      await api('chat/release', { key })
+      await refresh()
+      setMessages((ms) => ms.map((m) => ({ ...m, stale: true })))
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function switchRestaurant() {
+    setBusy(true)
+    try {
+      const { dish_id, quantity = 1, revision } = switchTo
+      await api('cart/switch', { dish_id, quantity, revision })
+      await refresh()
+      open('')
+      await send('Review my cart')
+    } catch (e) {
+      setError(e.message)
+      open('')
+    } finally {
+      setBusy(false)
+    }
+  }
   const count = me.cart.items.reduce((n, d) => n + d.quantity, 0)
   const live = me.orders.some((o) => !['CANCELLED', 'DELIVERED'].includes(o.status))
   const cart = <Cart {...{ me, open, send, edit, busy, previewed }} />
@@ -782,6 +944,13 @@ function Workspace({ account, logout }) {
             <MapPin size={18} />
             {me.profile.city}
             <ChevronDown size={15} />
+          </button>
+          <button
+            className="mobile header-cart"
+            aria-label="Your cart"
+            onClick={() => open('cart')}
+          >
+            <ShoppingBag size={19} /> {count || null}
           </button>
           <div className="nav-actions row">
             <button className="active" onClick={() => box.current?.focus()}>
@@ -797,13 +966,10 @@ function Workspace({ account, logout }) {
               <span>Orders</span>
               {live && <i />}
             </button>
-            <button className="mobile" aria-label="Your cart" onClick={() => open('cart')}>
-              <ShoppingBag size={19} />
-              {count || null}
-            </button>
             <button className="account" aria-label="My profile" onClick={() => open('profile')}>
               <UserRound size={17} />
               <span>{me.profile.displayName || me.email.split('@')[0]}</span>
+              <span className="mobile">Account</span>
             </button>
           </div>
         </nav>
@@ -838,6 +1004,25 @@ function Workspace({ account, logout }) {
               <Plus size={16} /> New chat
             </button>
           </div>
+          {groupNote && (
+            <small className="group-note" role="status">
+              {groupNote}
+            </small>
+          )}
+          {chips.length > 0 && (
+            <div className="rule-chips" aria-label="Chat restrictions">
+              {chips.map(([k, v]) => (
+                <button
+                  key={k}
+                  disabled={busy}
+                  onClick={() => releaseRule(k)}
+                  aria-label={'Remove chat limit ' + v}
+                >
+                  {v} ×
+                </button>
+              ))}
+            </div>
+          )}
           <div className="conversation" ref={chat} aria-live="polite">
             {!messages.length ? (
               <Welcome
@@ -870,7 +1055,7 @@ function Workspace({ account, logout }) {
                 aria-label="Message Genie"
                 maxLength="600"
                 placeholder={
-                  listening ? 'Listening…' : 'Ask Genie for a dish, cuisine, or craving…'
+                  listening ? 'Listening…' : language === 'hi-IN' ? 'कुछ पूछें…' : 'Ask Genie…'
                 }
                 value={input}
                 onChange={(e) => {
@@ -933,7 +1118,30 @@ function Workspace({ account, logout }) {
           </div>
         </section>
         {cart}
+        {!!count && (
+          <button className="mobile-cart" onClick={() => open('cart')}>
+            <ShoppingBag size={16} />
+            {count} · {money(me.cart.total)}
+            <span>View cart →</span>
+          </button>
+        )}
       </main>
+      {modal === 'switch' && (
+        <Modal title="Switch restaurant?" close={() => open('')}>
+          <p>
+            This will replace your {money(me.cart.total)} cart from {me.cart.restaurant?.name} and
+            close any group link. Your chat restrictions will stay active.
+          </p>
+          <div className="row">
+            <button className="secondary" disabled={busy} onClick={() => open('')}>
+              Keep current cart
+            </button>
+            <button className="primary" disabled={busy} onClick={switchRestaurant}>
+              Switch restaurant
+            </button>
+          </div>
+        </Modal>
+      )}
       {(modal === 'group' || modal === 'join') && (
         <Group
           code={modal === 'join' ? code : null}

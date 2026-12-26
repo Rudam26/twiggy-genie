@@ -21,6 +21,9 @@ const samples = {
     'has my parcel left the kitchen',
     'mera khana kab aayega',
     'where is my order',
+    'has my order been picked up',
+    'how far away is the rider',
+    'delivery kab hogi',
   ],
   usual: [
     'repeat my last meal',
@@ -29,6 +32,9 @@ const samples = {
     'what did I eat last time',
     'my regular please',
     'kal wala khana',
+    'send my regular meal',
+    'repeat the last thing i ordered',
+    'phir se wahi khana',
   ],
   sweet: [
     'sweet tooth',
@@ -37,6 +43,8 @@ const samples = {
     'meetha chahiye',
     'a sweet after dinner',
     'craving dessert',
+    'kuch meetha milega',
+    'finish with something sugary',
   ],
   light: [
     'a low calorie meal',
@@ -45,6 +53,8 @@ const samples = {
     'fresh and healthy',
     'halka khana',
     'nothing too heavy',
+    'i would like a lighter bite',
+    'kuch halka sa',
   ],
   spicy: [
     'bring on the heat',
@@ -53,6 +63,9 @@ const samples = {
     'teekha khana',
     'make my mouth burn',
     'a spicy snack',
+    'extra chilli please',
+    'something with a kick',
+    'kuch teekha lao',
   ],
   quick: [
     'i am in a hurry',
@@ -61,6 +74,8 @@ const samples = {
     'as soon as possible',
     'jaldi bhejo',
     'need a quick bite',
+    'i have very little time',
+    'jaldi kuch bhej do',
   ],
   browse: [
     'show me options',
@@ -74,6 +89,9 @@ const samples = {
     'nice food',
     'order a meal',
     'please send something',
+    'let me see the choices',
+    'can i look at the menu',
+    'what could i try',
   ],
 }
 for (const [intent, phrases] of Object.entries(samples))
@@ -138,83 +156,95 @@ const allergies = {
   egg: 'eggs?|anda',
   shellfish: 'shellfish|prawns?|shrimp|crabs?',
 }
+const numberWords = {
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  ek: 1,
+  do: 2,
+  teen: 3,
+  chaar: 4,
+  paanch: 5,
+}
+const amount = '(\\d+|' + Object.keys(numberWords).join('|') + ')'
 export function quantity(text) {
-  const numbers = {
-    one: 1,
-    two: 2,
-    three: 3,
-    four: 4,
-    five: 5,
-    six: 6,
-    seven: 7,
-    eight: 8,
-    nine: 9,
-    ten: 10,
-    ek: 1,
-    do: 2,
-    teen: 3,
-  }
+  const valid =
+    '\\b(?!\\s*(?:min|rupee|rs\\b|se kam|se zyada nahi|ke andar|you\\b|at most|per person|each))'
   const match =
     text.match(
-      /\b(?:make (?:it|that)|change (?:it )?to|for|quantity|qty|set to|order|get|add|send|want|need|give me|pack)\s+(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|ek|do|teen)\b(?!\s*(?:min|rupee|rs\b|under|se kam))/,
+      new RegExp(
+        '\\b(?:make (?:it|that)|change (?:it )?to|family of|group of|for|quantity|qty|set to|order|get(?: me)?|add|send|want|need|give me|pack)\\s+' +
+          amount +
+          valid,
+      ),
     ) ||
+    text.match(new RegExp('^' + amount + valid)) ||
     text.match(
-      /^(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|ek|do|teen)\b(?!\s*(?:min|rupee|rs\b|se kam|you\b))/,
+      new RegExp(
+        '\\b' +
+          amount +
+          '\\s+(?:portions?|people|persons?|servings?|logo?n?|dosas?|idlis?|biryanis?|thalis?|rolls?|parathas?)\\b',
+      ),
     ) ||
     text.match(/\bx\s*(\d+)\b/)
-  return match ? (numbers[match[1]] ?? Number(match[1])) : undefined
+  return match ? (numberWords[match[1]] ?? Number(match[1])) : undefined
+}
+
+const ingredient =
+  '(?:' + [...Object.values(allergies), 'nuts?', 'chicken', 'meat', 'non[ -]?veg'].join('|') + ')'
+const series =
+  ingredient + '(?:\\s*(?:,\\s*(?:(?:and|or)\\s+)?|\\band\\b|\\bor\\b|&|/)\\s*' + ingredient + ')*'
+const avoid =
+  'no|without|avoid|skip|exclude|allergic to|allergy to|sensitive to|intolerant to|bina|(?:cannot|can.t|do not|don.t|not|never) (?:eat|have|want|tolerate|consume|like)'
+const exclusions = new RegExp(
+  '\\b(?:' +
+    avoid +
+    ')\\s+(?:any\\s*)?(' +
+    series +
+    ')\\b|\\b(' +
+    series +
+    ')[ -](?:free|allergies|allergy|mat|nahi|intolerant|intolerance|makes? me sick|(?:is|are) (?:a no-go|my allergy))\\b',
+  'g',
+)
+const tags = Object.entries(allergies).map(([tag, words]) => [
+  tag,
+  new RegExp('^(?:' + words + ')$'),
+])
+function restrictions(text) {
+  const exclude_allergens = new Set()
+  let noChicken = false,
+    noMeat = false
+  const clean = text.replace(exclusions, (_, before, after) => {
+    for (const item of (before || after).match(new RegExp('\\b' + ingredient + '\\b', 'g')) ?? []) {
+      if (item === 'chicken') noChicken = true
+      else if (/^(meat|non[ -]?veg)$/.test(item)) noMeat = true
+      else if (/^nuts?$/.test(item)) {
+        exclude_allergens.add('peanut')
+        exclude_allergens.add('tree_nut')
+      } else for (const [tag, pattern] of tags) if (pattern.test(item)) exclude_allergens.add(tag)
+    }
+    return ' '
+  })
+  return { clean, exclude_allergens: [...exclude_allergens], noChicken, noMeat }
 }
 export function parse(text, intent) {
-  let clean = text
-    .replace(/\b(?:no|without|avoid|skip|exclude) chicken\b/g, ' ')
-    .replace(/biryanis/g, 'biryani')
-    .replace(/dosas/g, 'dosa')
-    .replace(/idlis/g, 'idli')
-    .replace(/prawns/g, 'prawn')
-    .replace(/eggs/g, 'egg')
-  const exclude_allergens = []
-  // Expand a list like "without egg, peanut and dairy" before extracting dish names.
-  const ingredient = [...Object.values(allergies), 'nuts?'].join('|')
-  const list = new RegExp(
-    '\\b(no|without|avoid|exclude|skip|allergic to|allergy to|bina) ((?:' +
-      ingredient +
-      ')(?:\\s*(?:,|and|or|&)\\s*(?:' +
-      ingredient +
-      '))+)\\b',
-    'g',
-  )
-  clean = clean.replace(
-    list,
-    (_, prefix, items) =>
-      prefix + ' ' + items.replace(/\s*(?:,|&|\band\b|\bor\b)\s*/g, ' ' + prefix + ' '),
-  )
-  for (const [tag, words] of Object.entries(allergies)) {
-    clean = clean.replace(
-      new RegExp(
-        '\\b(?:(?:no|bina|without|avoid|exclude|skip|allergic to|allergy to|cannot eat|can.t eat) (?:any )?(?:' +
-          words +
-          ')|(?:' +
-          words +
-          ')[ -](?:free|allergy|mat|nahi|intolerant))\\b',
-        'g',
-      ),
-      () => {
-        exclude_allergens.push(tag)
-        return ' '
-      },
-    )
-  }
-  if (
-    /\b(?:nuts?[- ](?:free|allergy)|(?:no|without|avoid|skip|exclude|allergic to|allergy to|bina|don.t want|not want|cannot eat|can.t eat) (?:any\s*)?nuts?)\b/.test(
-      clean,
-    )
-  )
-    exclude_allergens.push('tree_nut', 'peanut')
+  const { clean: food, exclude_allergens, noChicken, noMeat } = restrictions(text)
+  let clean = food
+    .replace(/(\d),(?=\d{3})/g, '$1')
+    .replace(/\b(biryani|dosa|idli|prawn|egg|thali|roll|paratha)s\b/g, '$1')
   const diet = /\bjain\b/.test(text)
     ? 'jain'
     : /\beggetarian\b/.test(text)
       ? 'eggetarian'
-      : /\b(veg|vegetarian|shakahari|veggie)\b/.test(text.replace(/non[ -]?veg(etarian)?/g, ''))
+      : noMeat ||
+          /\b(veg|vegetarian|shakahari|veggie)\b/.test(text.replace(/non[ -]?veg(etarian)?/g, ''))
         ? 'veg'
         : undefined
   // Allergy phrases have been extracted. Only treat the request as fully understood
@@ -229,14 +259,19 @@ export function parse(text, intent) {
       )
       .replace(/[\s,]+/g, ''),
   )
+  const currency = text.replace(/(\d),(?=\d{3})/g, '$1')
+  const unitPrice = currency.match(
+    /(?:₹|rs\.?)?\s*(\d+)\s*(?:rupees?|rs\.?)?\s*(?:each|per (?:person|dish|portion|head)|a head)\b/,
+  )
+  const priceText = unitPrice ? currency.replace(unitPrice[0], ' ') : currency
   const price =
-    text
-      .replace(/(\d),(?=\d{3})/g, '$1')
-      .match(
-        /(?:under|below|within|budget(?: of| is)?|up to|max(?:imum)?|less than|at most|upto)\s*(?:rs\.?|₹|inr)?\s*(\d+)\b(?!\s*min)/,
-      ) ||
-    text.match(/(?:₹|rs\.?)\s*(\d+)/) ||
-    text.match(/(\d+)\s*(?:rupees|rs\b|ke andar|se kam)/)
+    priceText.match(
+      /(?:under|below|within|budget(?: of| is)?|up to|max(?:imum)?|less than|at most|upto|spend|no more than|limit(?: of| is)?|only have|can afford)\s*(?:rs\.?|₹|inr)?\s*(\d+)\b(?!\s*min)/,
+    ) ||
+    priceText.match(/(?:₹|rs\.?)\s*(\d+)/) ||
+    priceText.match(
+      /(\d+)\s*(?:rupees|rs\b|ke andar|se kam|se zyada nahi|at most|maximum|max\b|or less|only)/,
+    )
   const eta = text.match(/(\d+)\s*(?:min|minute)/)
   const place = places.find(
     (r) =>
@@ -275,9 +310,16 @@ export function parse(text, intent) {
   if (rating) f.min_rating = Number(rating[1] || rating[2])
   return {
     filters: f,
-    qty: quantity(text),
+    qty: quantity(food),
     cap: price ? Number(price[1]) : undefined,
     place,
     dietaryMeal,
+    noChicken,
+    unitPrice: unitPrice ? Number(unitPrice[1]) : undefined,
+    unresolved:
+      /\b(?:allerg(?:y|ic|ies)|intolerant|sensitive to|vegan|cannot (?:eat|have|tolerate)|can.t (?:eat|have|tolerate)|nut allergy)\b/.test(
+        clean,
+      ),
+    clean,
   }
 }

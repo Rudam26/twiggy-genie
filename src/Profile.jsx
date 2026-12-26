@@ -19,13 +19,36 @@ export const initial = {
 }
 export const display = (s) => s.replace('_', ' ').replace(/^./, (c) => c.toUpperCase())
 export function Modal({ title, close, children }) {
+  const handler = React.useRef(close)
+  handler.current = close
   useEffect(() => {
+    const prior = document.activeElement
+    const dialog = document.querySelector('[role=dialog]')
+    dialog?.querySelector('button')?.focus({ preventScroll: true })
     function escape(e) {
-      if (e.key === 'Escape') close()
+      if (e.key === 'Escape') handler.current()
+      if (e.key === 'Tab' && dialog) {
+        const controls = [
+          ...dialog.querySelectorAll(
+            'button:not(:disabled),input:not(:disabled),select,a[href],[tabindex="0"]',
+          ),
+        ].filter((n) => n.getClientRects().length)
+        if (!controls.length) return
+        if (e.shiftKey && document.activeElement === controls[0]) {
+          e.preventDefault()
+          controls.at(-1).focus()
+        } else if (!e.shiftKey && document.activeElement === controls.at(-1)) {
+          e.preventDefault()
+          controls[0].focus()
+        }
+      }
     }
     window.addEventListener('keydown', escape)
-    return () => window.removeEventListener('keydown', escape)
-  }, [close])
+    return () => {
+      window.removeEventListener('keydown', escape)
+      prior?.focus({ preventScroll: true })
+    }
+  }, [])
   return (
     <div
       className="veil"

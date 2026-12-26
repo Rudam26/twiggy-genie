@@ -36,7 +36,15 @@ const release = live ? await (await fetch(base + '/health')).json() : null
 import intents from '../data/intents.json' with { type: 'json' }
 import dishes from '../data/dishes.json' with { type: 'json' }
 import restaurants from '../data/restaurants.json' with { type: 'json' }
-import { writeFileSync } from 'node:fs'
+import {
+  writeFileSync,
+  readFileSync,
+  mkdirSync,
+  renameSync,
+  existsSync,
+  readdirSync,
+} from 'node:fs'
+import { createHash } from 'node:crypto'
 
 function inspect(snapshot, p, expect) {
   const violations = []
@@ -74,6 +82,12 @@ async function evaluate({ id, text, profile, expect }) {
     const events = await api('chat', { message }, t)
     calls += events.filter((e) => e.type === 'tool').length
     const done = events.at(-1)
+    if (done?.type !== 'done' || done.kind === 'error')
+      throw Error(
+        'Incomplete chat in case ' +
+          id +
+          '. Run again with --resume to retry this case in a new account.',
+      )
     turns.push({ engine: done.engine ?? 'error', fallback: done.fallback ?? null })
     for (const k in usage) usage[k] += done.usage?.[k] ?? 0
     return done
@@ -175,13 +189,35 @@ async function evaluate({ id, text, profile, expect }) {
     reason,
   }
 }
-const rows = []
+const mode = live ? 'live' : 'local'
+const checkpoint = '.local/eval-' + mode + '-checkpoint.json'
+const version = createHash('sha256')
+  .update(JSON.stringify([release, intents, dishes, restaurants]))
+  .update(readFileSync(new URL(import.meta.url)))
+if (!live)
+  for (const dir of ['server', 'shared'])
+    for (const name of readdirSync(dir)
+      .filter((n) => n.endsWith('.js'))
+      .sort())
+      version.update(readFileSync(dir + '/' + name))
+const fingerprint = version.digest('hex')
+mkdirSync('.local', { recursive: true })
+const saved =
+  process.argv.includes('--resume') && existsSync(checkpoint)
+    ? JSON.parse(readFileSync(checkpoint, 'utf8'))
+    : null
+const rows = saved?.fingerprint === fingerprint && (!live || release.commit) ? saved.rows : []
+if (saved) console.log('Restored', rows.length, 'completed cases for this evaluation.')
 try {
-  for (const item of intents) {
+  for (const item of intents.slice(rows.length)) {
+    if (live && (await (await fetch(base + '/health')).json()).commit !== release.commit)
+      throw Error('Deployment changed during evaluation. Start a fresh run.')
     // Keep the public signup rate below twelve accounts per minute.
     const started = Date.now()
     const row = await evaluate(item)
     rows.push(row)
+    writeFileSync(checkpoint + '.tmp', JSON.stringify({ fingerprint, rows }))
+    renameSync(checkpoint + '.tmp', checkpoint)
     if (live && rows.length < intents.length)
       await pause(Math.max(0, 5600 - (Date.now() - started)))
     console.log(
@@ -202,6 +238,8 @@ try {
     release,
     usage,
     groqTurns: turns.filter((t) => t.engine === 'groq').length,
+    casesWithFallback: rows.filter((r) => r.turns.some((t) => t.fallback)).length,
+    passedWithFallback: rows.filter((r) => r.success && r.turns.some((t) => t.fallback)).length,
     fallbackTurns: turns.filter((t) => t.fallback).length,
     turns: turns.length,
     completedOrders: rows.filter((r) => r.success && r.ordersPlaced === 1).length,

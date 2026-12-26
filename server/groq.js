@@ -13,12 +13,27 @@ const SAFE_TOOLS = [
 ]
 const DIET_RANK = { nonveg: 0, eggetarian: 1, veg: 2, jain: 3 }
 const MAX_STEPS = 5
-const MAX_HISTORY = 10
+const MAX_HISTORY = 6
 const TIMEOUT_MS = 12000
 
 const toolDefs = SAFE_TOOLS.map((name) => {
   const { description, inputSchema } = tools[name]
   const { $schema, ...parameters } = z.toJSONSchema(inputSchema)
+  if (name === 'add_to_cart') {
+    return {
+      type: 'function',
+      function: {
+        name,
+        description: 'Add one matching dish once, then preview.',
+        parameters: {
+          type: 'object',
+          properties: { dish_id: parameters.properties.dish_id },
+          required: ['dish_id'],
+          additionalProperties: false,
+        },
+      },
+    }
+  }
   return {
     type: 'function',
     function: { name, description, parameters },
@@ -73,7 +88,7 @@ function compactDish(d) {
 function compactResult(name, data) {
   if (name === 'search_restaurants' && Array.isArray(data?.restaurants)) {
     return {
-      restaurants: data.restaurants.slice(0, 4).map((r) => ({
+      restaurants: data.restaurants.slice(0, 3).map((r) => ({
         id: r.id,
         name: r.name,
         cuisine: r.cuisine,
@@ -86,7 +101,7 @@ function compactResult(name, data) {
   if (name === 'get_menu' && Array.isArray(data?.dishes)) {
     return {
       restaurant: { id: data.restaurant.id, name: data.restaurant.name },
-      dishes: data.dishes.slice(0, 8).map(compactDish),
+      dishes: data.dishes.slice(0, 5).map(compactDish),
     }
   }
   // Omit addresses, order identifiers and checkout credentials from model context.
@@ -169,7 +184,10 @@ function sanitizeArgs(name, rawArgs, u, state, latestCart, suitable, constraints
   return args
 }
 
+let retryAt = 0
 async function callGroq(messages, usage) {
+  if (Date.now() < retryAt)
+    throw Object.assign(new Error('Waiting for the model rate limit'), { code: 'groq_cooldown' })
   usage.requests++
   usage.unreported++
   const apiKey = process.env.GROQ_API_KEY?.trim()
@@ -193,6 +211,10 @@ async function callGroq(messages, usage) {
     signal: AbortSignal.timeout(TIMEOUT_MS),
   })
   if (!res.ok) {
+    if (res.status === 429 && (res.headers.has('retry-after') || !process.env.GROQ_BASE_URL)) {
+      const seconds = Number(res.headers.get('retry-after')) || 30
+      retryAt = Date.now() + Math.max(1, Math.min(seconds, 300)) * 1000
+    }
     const detail = (await res.text().catch(() => '')).slice(0, 200)
     const err = new Error(`Groq HTTP ${res.status}${detail ? ': ' + detail : ''}`)
     err.code = `groq_http_${res.status}`
@@ -229,7 +251,7 @@ export async function runGroq({
   onMutate,
 }) {
   const browsePattern =
-    /\b(show|browse|options|find|list|suggest|recommend|recommendations|menu|explore|ideas|picks)\b/i
+    /\b(show|browse|options|find|list|suggest|recommend|recommendations|menu|explore|ideas|picks|alternatives|dikha|suggestions|choices)\b/i
 
   const constraints = {}
   for (const key of ['max_eta_minutes', 'min_spice', 'max_spice', 'query']) {
@@ -281,6 +303,8 @@ export async function runGroq({
           throw new Problem(`Tool "${name}" is not available to the assistant.`)
         }
         const parsed = tc?.function?.arguments ? JSON.parse(tc.function.arguments) : {}
+        if (name === 'add_to_cart' && (cartChanged || parsed.lines || (parsed.quantity ?? 1) !== 1))
+          throw new Problem('Use the verified meal planner for multiple items or portions.')
         if ((name === 'add_to_cart' || name === 'preview_order') && browsePattern.test(text))
           throw new Problem('Only show options. Do not edit the cart.')
         if (

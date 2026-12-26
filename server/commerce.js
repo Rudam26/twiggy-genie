@@ -30,8 +30,8 @@ export function limits(id) {
     one('SELECT rules FROM cart_limits WHERE user_id=?', id)?.rules ?? '{"exclude_allergens":[]}',
   )
 }
-export function setLimits(id, { cap, diet, noChicken, exclude_allergens = [] } = {}) {
-  const rules = JSON.stringify({ cap, diet, noChicken, exclude_allergens })
+export function setLimits(id, { cap, unitPrice, diet, noChicken, exclude_allergens = [] } = {}) {
+  const rules = JSON.stringify({ cap, unitPrice, diet, noChicken, exclude_allergens })
   if (JSON.stringify(limits(id)) === rules) return
   run('INSERT OR REPLACE INTO cart_limits VALUES(?,?)', id, rules)
   run('DELETE FROM confirmations WHERE user_id=?', id)
@@ -39,6 +39,7 @@ export function setLimits(id, { cap, diet, noChicken, exclude_allergens = [] } =
 export function suitable(d, rules) {
   return (
     allowed(d, rules.diet ?? 'nonveg') &&
+    d.price <= (rules.unitPrice ?? Infinity) &&
     !(rules.noChicken && /\bchicken\b/i.test(d.name)) &&
     !d.allergens.some((a) => rules.exclude_allergens.includes(a))
   )
@@ -162,7 +163,7 @@ export function cart(u) {
     city: u.profile.city,
   }
 }
-export function edit(u, { dish_id, quantity = 1, action = 'add', replace_dish_id }) {
+function mutate(u, { dish_id, quantity = 1, action = 'add', replace_dish_id }, keepInvite = false) {
   const reducing =
     action === 'remove' ||
     action === 'clear' ||
@@ -172,7 +173,6 @@ export function edit(u, { dish_id, quantity = 1, action = 'add', replace_dish_id
         (one('SELECT quantity FROM cart WHERE user_id=? AND dish_id=?', u.id, dish_id ?? '')
           ?.quantity ?? 0))
   if (action === 'clear') {
-    setLimits(u.id)
     run('DELETE FROM cart WHERE user_id=?', u.id)
   } else if (action === 'remove' || (action === 'set' && quantity === 0)) {
     if (!run('DELETE FROM cart WHERE user_id=? AND dish_id=?', u.id, dish_id).changes)
@@ -201,7 +201,75 @@ export function edit(u, { dish_id, quantity = 1, action = 'add', replace_dish_id
   invalidate(u.id)
   const updated = cart(user(u.id))
   if (!reducing) guard(u, updated)
-  if (!updated.items.length || replace_dish_id) run('DELETE FROM invites WHERE user_id=?', u.id)
+  if ((!updated.items.length && !keepInvite) || replace_dish_id)
+    run('DELETE FROM invites WHERE user_id=?', u.id)
+  return updated
+}
+export function contributions(host) {
+  return all('SELECT guest,dish,qty FROM contributions WHERE host=? ORDER BY rowid', host)
+}
+function reconcile(host, updated) {
+  const left = new Map(updated.items.map((d) => [d.id, d.quantity]))
+  for (const { guest, dish, qty } of contributions(host)) {
+    const keep = Math.min(qty, left.get(dish) ?? 0)
+    if (!keep)
+      run('DELETE FROM contributions WHERE host=? AND guest=? AND dish=?', host, guest, dish)
+    else if (keep !== qty)
+      run(
+        'UPDATE contributions SET qty=? WHERE host=? AND guest=? AND dish=?',
+        keep,
+        host,
+        guest,
+        dish,
+      )
+    left.set(dish, (left.get(dish) ?? 0) - keep)
+  }
+}
+// Called inside the tool or route transaction. Never trust a client snapshot for undo.
+export function edit(u, input, { guest = false, switching = false } = {}) {
+  if (input.revision !== undefined && input.revision !== u.revision)
+    throw new Problem('The cart changed. Review it before editing again.', 409)
+  const before = cart(u)
+  const snapshot = {
+    lines: before.items.map((d) => ({ dish_id: d.id, quantity: d.quantity })),
+    shares: contributions(u.id),
+  }
+  const undo = input.action === 'undo'
+  let updated
+  if (undo || input.action === 'batch' || switching) {
+    const previous = undo
+      ? one('SELECT snapshot FROM cart_undo WHERE user_id=? AND revision=?', u.id, u.revision)
+      : null
+    if (undo && !previous) throw new Problem('There is no current edit to undo.')
+    const saved = previous && JSON.parse(previous.snapshot)
+    const lines = undo ? saved.lines : switching ? [input] : input.lines
+    if (!lines) throw new Problem('Provide the dishes for the meal.')
+    if (undo || switching) {
+      const sameRestaurant =
+        undo &&
+        lines.length > 0 &&
+        before.restaurant?.id === items.get(lines[0].dish_id)?.restaurant_id
+      updated = mutate(u, { action: 'clear' }, sameRestaurant)
+      run('DELETE FROM contributions WHERE host=?', u.id)
+    }
+    for (const { dish_id, quantity } of lines) updated = mutate(user(u.id), { dish_id, quantity })
+    if (undo)
+      for (const { guest, dish, qty } of saved.shares)
+        run('INSERT INTO contributions VALUES(?,?,?,?)', u.id, guest, dish, qty)
+  } else if (input.action === 'decrement') {
+    const line = before.items.find((d) => d.id === input.dish_id)
+    if (!line) throw new Problem('Dish not in cart.')
+    updated = mutate(u, { action: 'set', dish_id: line.id, quantity: line.quantity - 1 })
+  } else updated = mutate(u, input)
+  reconcile(u.id, updated)
+  if (undo || guest) run('DELETE FROM cart_undo WHERE user_id=?', u.id)
+  else
+    run(
+      'INSERT OR REPLACE INTO cart_undo VALUES(?,?,?)',
+      u.id,
+      updated.revision,
+      JSON.stringify(snapshot),
+    )
   return updated
 }
 export function preview(u, second = false) {
@@ -255,7 +323,10 @@ export function place(u, f) {
       destination: u.profile.lat == null ? centers[u.profile.city] : [u.profile.lat, u.profile.lng],
     }),
   )
-  edit(u, { action: 'clear' })
+  mutate(u, { action: 'clear' })
+  setLimits(u.id)
+  run('DELETE FROM contributions WHERE host=?', u.id)
+  run('DELETE FROM cart_undo WHERE user_id=?', u.id)
   const order = track(u, { order_id: id })
   return { requires_second_confirmation: false, order_id: id, status: order.status, order }
 }

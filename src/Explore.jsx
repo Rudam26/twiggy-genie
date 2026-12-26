@@ -73,6 +73,11 @@ export function Explore({ me, api, close, send, Photo, onSave, busy }) {
     })
     .sort((a, b) => Number(b.is_open) - Number(a.is_open) || compare(a, b))
   const current = rows?.find((r) => r.id === selected)
+  const variants = new Map()
+  for (const d of list.find((r) => r.id === selected)?.dishes ?? []) {
+    if (!variants.has(d.name)) variants.set(d.name, [])
+    variants.get(d.name).push(d)
+  }
   const memory = preferences(me.orders, p)
   const usual = [memory?.mealCuisine, memory?.cuisine].find((cuisine) =>
     list.some((r) => r.is_open && r.cuisine === cuisine),
@@ -206,41 +211,63 @@ export function Explore({ me, api, close, send, Photo, onSave, busy }) {
                 </p>
                 {heart(current)}
               </div>
-              {list
-                .find((r) => r.id === selected)
-                ?.dishes.map((d) => (
-                  <div className="listing row" key={d.id}>
-                    <div className="grow">
-                      <strong>{d.name}</strong>
-                      <small>
-                        ₹{d.price} · {d.eta_minutes} min · ★ {d.rating}
-                      </small>
-                      <small>
-                        {d.veg_type} · Spice {d.spice_level}/5 {d.jain_friendly ? ' · Jain' : ''}
-                      </small>
-                      <small>
-                        {d.allergens.length
-                          ? d.allergens.map(display).join(', ')
-                          : 'No allergens listed'}
-                      </small>
+              {me.cart.restaurant && me.cart.restaurant.id !== selected && (
+                <small>Choosing a dish here will ask you to switch restaurants first.</small>
+              )}
+              {[...variants].map(([name, group]) => (
+                <section className="variants" key={name}>
+                  {group.length > 1 && (
+                    <h4>
+                      {name} · {group.length} choices
+                    </h4>
+                  )}
+                  {group.map((d) => (
+                    <div className="listing row" key={d.id}>
+                      <div className="grow">
+                        <strong>{group.length > 1 ? 'Option ' + d.id : d.name}</strong>
+                        <small>
+                          ₹{d.price} · {d.eta_minutes} min · ★ {d.rating}
+                          {group.length > 1 && ' · ' + d.prep_minutes + ' min prep'}
+                        </small>
+                        <small>
+                          {d.veg_type} · Spice {d.spice_level}/5 {d.jain_friendly ? ' · Jain' : ''}
+                        </small>
+                        <small>
+                          {d.allergens.length
+                            ? d.allergens.map(display).join(', ')
+                            : 'No allergens listed'}
+                        </small>
+                      </div>
+                      {heart(d)}
+                      <button
+                        className="icon add-dish"
+                        disabled={
+                          busy ||
+                          !current.is_open ||
+                          (me.cart.restaurant?.id === selected &&
+                            me.cart.total + d.price > me.cart.budget)
+                        }
+                        title={
+                          me.cart.restaurant?.id === selected &&
+                          me.cart.total + d.price > me.cart.budget
+                            ? 'Over remaining budget'
+                            : 'Add to cart'
+                        }
+                        aria-label={'Add ' + d.name}
+                        onClick={() =>
+                          send('Add ' + d.name, {
+                            restaurant_id: current.id,
+                            dish_id: d.id,
+                            quantity: 1,
+                          })
+                        }
+                      >
+                        <Plus size={18} />
+                      </button>
                     </div>
-                    {heart(d)}
-                    <button
-                      className="icon add-dish"
-                      disabled={busy || !current.is_open}
-                      aria-label={'Add ' + d.name}
-                      onClick={() =>
-                        send('Add ' + d.name, {
-                          restaurant_id: current.id,
-                          dish_id: d.id,
-                          quantity: 1,
-                        })
-                      }
-                    >
-                      <Plus size={18} />
-                    </button>
-                  </div>
-                ))}
+                  ))}
+                </section>
+              ))}
             </>
           )}
           {(!list.length || (current && !list.some((r) => r.id === selected))) && (

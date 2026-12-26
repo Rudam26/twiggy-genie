@@ -1,0 +1,1264 @@
+{
+  "summary": {
+    "passed": 250,
+    "total": 250,
+    "unexpectedCartChanges": 0,
+    "incorrectRefusals": 0,
+    "unnecessaryClarifications": 0,
+    "missedRestrictions": 0,
+    "averageMs": 127,
+    "worstMs": 415
+  },
+  "cases": [
+    {
+      "category": "restrictions",
+      "name": "I cannot have peanuts",
+      "ms": 214
+    },
+    {
+      "category": "restrictions",
+      "name": "I am allergic to groundnuts",
+      "ms": 105
+    },
+    {
+      "category": "restrictions",
+      "name": "peanuts make me sick",
+      "ms": 83
+    },
+    {
+      "category": "restrictions",
+      "name": "I can't eat peanut",
+      "ms": 91
+    },
+    {
+      "category": "restrictions",
+      "name": "no moongfali",
+      "ms": 85
+    },
+    {
+      "category": "restrictions",
+      "name": "Peanut allergy",
+      "ms": 94
+    },
+    {
+      "category": "restrictions",
+      "name": "please skip any peanuts",
+      "ms": 76
+    },
+    {
+      "category": "restrictions",
+      "name": "milk allergy",
+      "ms": 90
+    },
+    {
+      "category": "restrictions",
+      "name": "lactose intolerant",
+      "ms": 83
+    },
+    {
+      "category": "restrictions",
+      "name": "avoid dairy",
+      "ms": 93
+    },
+    {
+      "category": "restrictions",
+      "name": "I am sensitive to milk",
+      "ms": 95
+    },
+    {
+      "category": "restrictions",
+      "name": "no doodh",
+      "ms": 91
+    },
+    {
+      "category": "restrictions",
+      "name": "without any dairy",
+      "ms": 101
+    },
+    {
+      "category": "restrictions",
+      "name": "I cannot consume milk",
+      "ms": 102
+    },
+    {
+      "category": "restrictions",
+      "name": "I avoid cashews",
+      "ms": 103
+    },
+    {
+      "category": "restrictions",
+      "name": "I have an almond allergy",
+      "ms": 89
+    },
+    {
+      "category": "restrictions",
+      "name": "tree nut free",
+      "ms": 91
+    },
+    {
+      "category": "restrictions",
+      "name": "no pistachios",
+      "ms": 98
+    },
+    {
+      "category": "restrictions",
+      "name": "without any tree nuts",
+      "ms": 94
+    },
+    {
+      "category": "restrictions",
+      "name": "I have a soy allergy",
+      "ms": 98
+    },
+    {
+      "category": "restrictions",
+      "name": "soy-free",
+      "ms": 88
+    },
+    {
+      "category": "restrictions",
+      "name": "I never eat soya",
+      "ms": 90
+    },
+    {
+      "category": "restrictions",
+      "name": "skip soy",
+      "ms": 97
+    },
+    {
+      "category": "restrictions",
+      "name": "intolerant to soy",
+      "ms": 95
+    },
+    {
+      "category": "restrictions",
+      "name": "gluten free",
+      "ms": 81
+    },
+    {
+      "category": "restrictions",
+      "name": "I am allergic to wheat",
+      "ms": 94
+    },
+    {
+      "category": "restrictions",
+      "name": "avoid gluten",
+      "ms": 83
+    },
+    {
+      "category": "restrictions",
+      "name": "no wheat",
+      "ms": 98
+    },
+    {
+      "category": "restrictions",
+      "name": "I don't eat eggs",
+      "ms": 82
+    },
+    {
+      "category": "restrictions",
+      "name": "without egg",
+      "ms": 82
+    },
+    {
+      "category": "restrictions",
+      "name": "I am sensitive to eggs",
+      "ms": 99
+    },
+    {
+      "category": "restrictions",
+      "name": "bina anda",
+      "ms": 100
+    },
+    {
+      "category": "restrictions",
+      "name": "I have a shellfish allergy",
+      "ms": 108
+    },
+    {
+      "category": "restrictions",
+      "name": "no shrimp",
+      "ms": 88
+    },
+    {
+      "category": "restrictions",
+      "name": "avoid prawns",
+      "ms": 76
+    },
+    {
+      "category": "restrictions",
+      "name": "I am allergic to peanuts, dairy, and soy",
+      "ms": 100
+    },
+    {
+      "category": "restrictions",
+      "name": "I have a dairy and peanut allergy",
+      "ms": 123
+    },
+    {
+      "category": "restrictions",
+      "name": "nut-free",
+      "ms": 99
+    },
+    {
+      "category": "restrictions",
+      "name": "no nuts",
+      "ms": 91
+    },
+    {
+      "category": "restrictions",
+      "name": "no egg, wheat or soy",
+      "ms": 97
+    },
+    {
+      "category": "budget",
+      "name": "Get me a dosa. under 300",
+      "ms": 235
+    },
+    {
+      "category": "budget",
+      "name": "Get me a dosa. under ₹300",
+      "ms": 175
+    },
+    {
+      "category": "budget",
+      "name": "Get me a dosa. within rs 300",
+      "ms": 139
+    },
+    {
+      "category": "budget",
+      "name": "Get me a dosa. up to 300",
+      "ms": 160
+    },
+    {
+      "category": "budget",
+      "name": "Get me a dosa. upto 300",
+      "ms": 152
+    },
+    {
+      "category": "budget",
+      "name": "Get me a dosa. a budget of 300",
+      "ms": 161
+    },
+    {
+      "category": "budget",
+      "name": "Get me a dosa. below 300",
+      "ms": 148
+    },
+    {
+      "category": "budget",
+      "name": "Get me a dosa. max 300",
+      "ms": 145
+    },
+    {
+      "category": "budget",
+      "name": "Get me a dosa. maximum 300",
+      "ms": 155
+    },
+    {
+      "category": "budget",
+      "name": "Get me a dosa. less than 300",
+      "ms": 136
+    },
+    {
+      "category": "budget",
+      "name": "Get me a dosa. at most 300",
+      "ms": 168
+    },
+    {
+      "category": "budget",
+      "name": "Get me a dosa. budget is 300",
+      "ms": 150
+    },
+    {
+      "category": "budget",
+      "name": "Get me a dosa. 300 rupees",
+      "ms": 165
+    },
+    {
+      "category": "budget",
+      "name": "Get me a dosa. 300 rs",
+      "ms": 140
+    },
+    {
+      "category": "budget",
+      "name": "Get me a dosa. 300 at most",
+      "ms": 143
+    },
+    {
+      "category": "budget",
+      "name": "Get me a dosa. 300 maximum",
+      "ms": 145
+    },
+    {
+      "category": "budget",
+      "name": "Get me a dosa. 300 or less",
+      "ms": 147
+    },
+    {
+      "category": "budget",
+      "name": "Get me a dosa. 300 only",
+      "ms": 138
+    },
+    {
+      "category": "budget",
+      "name": "Get me a dosa. no more than 300",
+      "ms": 132
+    },
+    {
+      "category": "budget",
+      "name": "Get me a dosa. limit of 300",
+      "ms": 152
+    },
+    {
+      "category": "budget",
+      "name": "Get me a dosa. limit is 300",
+      "ms": 134
+    },
+    {
+      "category": "budget",
+      "name": "Get me a dosa. I can afford 300",
+      "ms": 135
+    },
+    {
+      "category": "budget",
+      "name": "Get me a dosa. I only have 300",
+      "ms": 136
+    },
+    {
+      "category": "budget",
+      "name": "Get me a dosa. I can only spend 300",
+      "ms": 139
+    },
+    {
+      "category": "budget",
+      "name": "Get me a dosa. I can spend ₹300",
+      "ms": 147
+    },
+    {
+      "category": "budget",
+      "name": "two dosas under 300 each",
+      "ms": 139
+    },
+    {
+      "category": "budget",
+      "name": "two dosas under 300 per person",
+      "ms": 165
+    },
+    {
+      "category": "budget",
+      "name": "two dosas under 300 per portion",
+      "ms": 158
+    },
+    {
+      "category": "budget",
+      "name": "two dosas under 300 per dish",
+      "ms": 141
+    },
+    {
+      "category": "budget",
+      "name": "two dosas under 300 a head",
+      "ms": 151
+    },
+    {
+      "category": "budget",
+      "name": "dosa below 10",
+      "ms": 83
+    },
+    {
+      "category": "budget",
+      "name": "dosa below 40",
+      "ms": 83
+    },
+    {
+      "category": "budget",
+      "name": "dosa below 50",
+      "ms": 99
+    },
+    {
+      "category": "budget",
+      "name": "dosa below 75",
+      "ms": 91
+    },
+    {
+      "category": "budget",
+      "name": "dosa below 90",
+      "ms": 95
+    },
+    {
+      "category": "conversation",
+      "name": "show me desserts → first",
+      "ms": 275
+    },
+    {
+      "category": "conversation",
+      "name": "show me South Indian dishes → pick the first one",
+      "ms": 219
+    },
+    {
+      "category": "conversation",
+      "name": "list North Indian options → add option 1",
+      "ms": 195
+    },
+    {
+      "category": "conversation",
+      "name": "suggest something spicy → first please",
+      "ms": 182
+    },
+    {
+      "category": "conversation",
+      "name": "show me desserts → second please",
+      "ms": 196
+    },
+    {
+      "category": "conversation",
+      "name": "show me South Indian dishes → the second one",
+      "ms": 197
+    },
+    {
+      "category": "conversation",
+      "name": "list North Indian options → choose number 2",
+      "ms": 195
+    },
+    {
+      "category": "conversation",
+      "name": "suggest something spicy → get the second",
+      "ms": 194
+    },
+    {
+      "category": "conversation",
+      "name": "show me desserts → the third one",
+      "ms": 188
+    },
+    {
+      "category": "conversation",
+      "name": "show me South Indian dishes → add third",
+      "ms": 188
+    },
+    {
+      "category": "conversation",
+      "name": "list North Indian options → pick the third dish",
+      "ms": 182
+    },
+    {
+      "category": "conversation",
+      "name": "suggest something spicy → order option 3",
+      "ms": 211
+    },
+    {
+      "category": "conversation",
+      "name": "show me desserts → add the fourth",
+      "ms": 212
+    },
+    {
+      "category": "conversation",
+      "name": "show me South Indian dishes → fourth please",
+      "ms": 217
+    },
+    {
+      "category": "conversation",
+      "name": "list North Indian options → the fourth option",
+      "ms": 196
+    },
+    {
+      "category": "conversation",
+      "name": "suggest something spicy → give me number 4",
+      "ms": 240
+    },
+    {
+      "category": "conversation",
+      "name": "show me desserts → pick the cheapest one",
+      "ms": 208
+    },
+    {
+      "category": "conversation",
+      "name": "show me South Indian dishes → the least expensive",
+      "ms": 207
+    },
+    {
+      "category": "conversation",
+      "name": "list North Indian options → order cheapest",
+      "ms": 191
+    },
+    {
+      "category": "conversation",
+      "name": "suggest something spicy → sabse sasta",
+      "ms": 222
+    },
+    {
+      "category": "conversation",
+      "name": "show me desserts → fastest delivery",
+      "ms": 201
+    },
+    {
+      "category": "conversation",
+      "name": "show me South Indian dishes → quickest one",
+      "ms": 193
+    },
+    {
+      "category": "conversation",
+      "name": "list North Indian options → pick the fastest",
+      "ms": 193
+    },
+    {
+      "category": "conversation",
+      "name": "suggest something spicy → fastest please",
+      "ms": 222
+    },
+    {
+      "category": "conversation",
+      "name": "show me desserts → highest rated one",
+      "ms": 197
+    },
+    {
+      "category": "conversation",
+      "name": "show me South Indian dishes → best rated",
+      "ms": 186
+    },
+    {
+      "category": "conversation",
+      "name": "list North Indian options → the highest-rated option",
+      "ms": 209
+    },
+    {
+      "category": "conversation",
+      "name": "suggest something spicy → get best rated",
+      "ms": 211
+    },
+    {
+      "category": "conversation",
+      "name": "show me desserts → cheapest one",
+      "ms": 201
+    },
+    {
+      "category": "conversation",
+      "name": "show me South Indian dishes → give me the cheapest",
+      "ms": 198
+    },
+    {
+      "category": "conversation",
+      "name": "list North Indian options → the cheapest dish",
+      "ms": 187
+    },
+    {
+      "category": "conversation",
+      "name": "suggest something spicy → least expensive please",
+      "ms": 187
+    },
+    {
+      "category": "conversation",
+      "name": "show me desserts → which one is cheapest?",
+      "ms": 126
+    },
+    {
+      "category": "conversation",
+      "name": "show me South Indian dishes → what is the least expensive option?",
+      "ms": 147
+    },
+    {
+      "category": "conversation",
+      "name": "list North Indian options → show the cheapest one",
+      "ms": 132
+    },
+    {
+      "category": "conversation",
+      "name": "suggest something spicy → which is cheapest here?",
+      "ms": 131
+    },
+    {
+      "category": "conversation",
+      "name": "show me desserts → what's in the second one?",
+      "ms": 124
+    },
+    {
+      "category": "conversation",
+      "name": "show me South Indian dishes → how spicy is the second?",
+      "ms": 140
+    },
+    {
+      "category": "conversation",
+      "name": "list North Indian options → tell me about option 2",
+      "ms": 146
+    },
+    {
+      "category": "conversation",
+      "name": "suggest something spicy → how much for the second dish?",
+      "ms": 146
+    },
+    {
+      "category": "negation",
+      "name": "don't order dosa",
+      "ms": 95
+    },
+    {
+      "category": "negation",
+      "name": "do not add any dosa",
+      "ms": 63
+    },
+    {
+      "category": "negation",
+      "name": "don't send idli",
+      "ms": 54
+    },
+    {
+      "category": "negation",
+      "name": "never add chicken",
+      "ms": 48
+    },
+    {
+      "category": "negation",
+      "name": "I changed my mind, don't order that dosa",
+      "ms": 49
+    },
+    {
+      "category": "negation",
+      "name": "stop ordering food",
+      "ms": 56
+    },
+    {
+      "category": "negation",
+      "name": "don't change the quantity",
+      "ms": 56
+    },
+    {
+      "category": "negation",
+      "name": "don't place it",
+      "ms": 48
+    },
+    {
+      "category": "negation",
+      "name": "don't make it two",
+      "ms": 55
+    },
+    {
+      "category": "negation",
+      "name": "do not remove it",
+      "ms": 56
+    },
+    {
+      "category": "negation",
+      "name": "not going to order chicken",
+      "ms": 57
+    },
+    {
+      "category": "negation",
+      "name": "no need to add rice",
+      "ms": 55
+    },
+    {
+      "category": "negation",
+      "name": "please don't get a dosa",
+      "ms": 56
+    },
+    {
+      "category": "negation",
+      "name": "cancel it",
+      "ms": 55
+    },
+    {
+      "category": "negation",
+      "name": "no thanks",
+      "ms": 58
+    },
+    {
+      "category": "negation",
+      "name": "not now",
+      "ms": 55
+    },
+    {
+      "category": "negation",
+      "name": "How much is a masala dosa?",
+      "ms": 131
+    },
+    {
+      "category": "negation",
+      "name": "Is the masala dosa spicy?",
+      "ms": 125
+    },
+    {
+      "category": "negation",
+      "name": "What's in the idli?",
+      "ms": 110
+    },
+    {
+      "category": "negation",
+      "name": "Does this contain dairy?",
+      "ms": 56
+    },
+    {
+      "category": "negation",
+      "name": "What is the cost of rice?",
+      "ms": 125
+    },
+    {
+      "category": "negation",
+      "name": "how long for dosa?",
+      "ms": 112
+    },
+    {
+      "category": "negation",
+      "name": "is a dosa available?",
+      "ms": 117
+    },
+    {
+      "category": "negation",
+      "name": "what about chicken?",
+      "ms": 122
+    },
+    {
+      "category": "negation",
+      "name": "price of paneer",
+      "ms": 89
+    },
+    {
+      "category": "negation",
+      "name": "tell me about idli",
+      "ms": 118
+    },
+    {
+      "category": "negation",
+      "name": "are there Chinese dishes?",
+      "ms": 104
+    },
+    {
+      "category": "negation",
+      "name": "can you tell me the price of dosa?",
+      "ms": 117
+    },
+    {
+      "category": "negation",
+      "name": "show me a dosa",
+      "ms": 49
+    },
+    {
+      "category": "negation",
+      "name": "compare idli and dosa",
+      "ms": 219
+    },
+    {
+      "category": "meals",
+      "name": "order one dosa for me and one idli for my friend",
+      "ms": 243
+    },
+    {
+      "category": "meals",
+      "name": "get me two dosa plus one idli under 1500",
+      "ms": 183
+    },
+    {
+      "category": "meals",
+      "name": "order one idli for me and one vada for my friend",
+      "ms": 170
+    },
+    {
+      "category": "meals",
+      "name": "get me two idli plus one vada under 1500",
+      "ms": 182
+    },
+    {
+      "category": "meals",
+      "name": "order one upma for me and one dosa for my friend",
+      "ms": 166
+    },
+    {
+      "category": "meals",
+      "name": "get me two upma plus one dosa under 1500",
+      "ms": 167
+    },
+    {
+      "category": "meals",
+      "name": "order one lemon rice for me and one idli for my friend",
+      "ms": 160
+    },
+    {
+      "category": "meals",
+      "name": "get me two lemon rice plus one idli under 1500",
+      "ms": 167
+    },
+    {
+      "category": "meals",
+      "name": "order one dosa for me and one medu vada for my friend",
+      "ms": 168
+    },
+    {
+      "category": "meals",
+      "name": "get me two dosa plus one medu vada under 1500",
+      "ms": 173
+    },
+    {
+      "category": "meals",
+      "name": "order one gulab jamun for me and one fruit custard for my friend",
+      "ms": 160
+    },
+    {
+      "category": "meals",
+      "name": "get me two gulab jamun plus one fruit custard under 1500",
+      "ms": 146
+    },
+    {
+      "category": "meals",
+      "name": "order one rasmalai for me and one peanut chikki for my friend",
+      "ms": 152
+    },
+    {
+      "category": "meals",
+      "name": "get me two rasmalai plus one peanut chikki under 1500",
+      "ms": 140
+    },
+    {
+      "category": "meals",
+      "name": "order one pav bhaji for me and one dabeli for my friend",
+      "ms": 152
+    },
+    {
+      "category": "meals",
+      "name": "get me two pav bhaji plus one dabeli under 1500",
+      "ms": 161
+    },
+    {
+      "category": "meals",
+      "name": "order one pani puri for me and one bhel puri for my friend",
+      "ms": 145
+    },
+    {
+      "category": "meals",
+      "name": "get me two pani puri plus one bhel puri under 1500",
+      "ms": 140
+    },
+    {
+      "category": "meals",
+      "name": "order one chole bhature for me and one jeera rice for my friend",
+      "ms": 152
+    },
+    {
+      "category": "meals",
+      "name": "get me two chole bhature plus one jeera rice under 1500",
+      "ms": 146
+    },
+    {
+      "category": "meals",
+      "name": "dosa and pizza",
+      "ms": 100
+    },
+    {
+      "category": "meals",
+      "name": "idli plus burger",
+      "ms": 111
+    },
+    {
+      "category": "meals",
+      "name": "chicken and sushi",
+      "ms": 117
+    },
+    {
+      "category": "meals",
+      "name": "dosa and idli under 100",
+      "ms": 103
+    },
+    {
+      "category": "meals",
+      "name": "dosa and 80 idlis",
+      "ms": 72
+    },
+    {
+      "category": "languages",
+      "name": "दो डोसे",
+      "ms": 215
+    },
+    {
+      "category": "languages",
+      "name": "एक इडली",
+      "ms": 139
+    },
+    {
+      "category": "languages",
+      "name": "तीन डोसा",
+      "ms": 138
+    },
+    {
+      "category": "languages",
+      "name": "चार इडली",
+      "ms": 139
+    },
+    {
+      "category": "languages",
+      "name": "दो मसाला डोसा",
+      "ms": 153
+    },
+    {
+      "category": "languages",
+      "name": "एक पनीर",
+      "ms": 139
+    },
+    {
+      "category": "languages",
+      "name": "एक चिकन",
+      "ms": 132
+    },
+    {
+      "category": "languages",
+      "name": "दो चावल",
+      "ms": 159
+    },
+    {
+      "category": "languages",
+      "name": "एक डोसा ऑर्डर करो",
+      "ms": 132
+    },
+    {
+      "category": "languages",
+      "name": "मसाला डोसा दिखाओ",
+      "ms": 65
+    },
+    {
+      "category": "languages",
+      "name": "ek dosa",
+      "ms": 123
+    },
+    {
+      "category": "languages",
+      "name": "do dosa",
+      "ms": 138
+    },
+    {
+      "category": "languages",
+      "name": "teen idli",
+      "ms": 139
+    },
+    {
+      "category": "languages",
+      "name": "chaar dosa",
+      "ms": 132
+    },
+    {
+      "category": "languages",
+      "name": "bhai do idli",
+      "ms": 135
+    },
+    {
+      "category": "languages",
+      "name": "bhai 600 se zyada nahi, do dosa order kar do",
+      "ms": 141
+    },
+    {
+      "category": "languages",
+      "name": "mujhe dosa dikhao",
+      "ms": 61
+    },
+    {
+      "category": "languages",
+      "name": "paneer dikha do",
+      "ms": 53
+    },
+    {
+      "category": "languages",
+      "name": "300 ke andar dosa dikhao",
+      "ms": 56
+    },
+    {
+      "category": "languages",
+      "name": "order ek idli",
+      "ms": 145
+    },
+    {
+      "category": "languages",
+      "name": "dosa for two",
+      "ms": 131
+    },
+    {
+      "category": "languages",
+      "name": "family of four dosa",
+      "ms": 138
+    },
+    {
+      "category": "languages",
+      "name": "group of three idli",
+      "ms": 125
+    },
+    {
+      "category": "languages",
+      "name": "दो लोगों के लिए डोसा",
+      "ms": 132
+    },
+    {
+      "category": "languages",
+      "name": "चिकन नहीं चाहिए तीखा डोसा",
+      "ms": 141
+    },
+    {
+      "category": "languages",
+      "name": "शाकाहारी डोसा दिखाओ",
+      "ms": 56
+    },
+    {
+      "category": "languages",
+      "name": "एक डोसा ३०० के अंदर",
+      "ms": 144
+    },
+    {
+      "category": "languages",
+      "name": "dosa do logo ke liye",
+      "ms": 132
+    },
+    {
+      "category": "languages",
+      "name": "mujhe ek dosa chahiye",
+      "ms": 131
+    },
+    {
+      "category": "languages",
+      "name": "idli दिखाओ",
+      "ms": 50
+    },
+    {
+      "category": "ambiguity",
+      "name": "hi",
+      "ms": 113
+    },
+    {
+      "category": "ambiguity",
+      "name": "hello genie",
+      "ms": 71
+    },
+    {
+      "category": "ambiguity",
+      "name": "hey",
+      "ms": 66
+    },
+    {
+      "category": "ambiguity",
+      "name": "something nice",
+      "ms": 77
+    },
+    {
+      "category": "ambiguity",
+      "name": "I am hungry",
+      "ms": 71
+    },
+    {
+      "category": "ambiguity",
+      "name": "I'm hungry",
+      "ms": 67
+    },
+    {
+      "category": "ambiguity",
+      "name": "bhook lagi hai",
+      "ms": 67
+    },
+    {
+      "category": "ambiguity",
+      "name": "bhai kuch mast khane ka mann kar raha hai",
+      "ms": 80
+    },
+    {
+      "category": "ambiguity",
+      "name": "make it two",
+      "ms": 63
+    },
+    {
+      "category": "ambiguity",
+      "name": "make it 100",
+      "ms": 76
+    },
+    {
+      "category": "ambiguity",
+      "name": "make it one",
+      "ms": 54
+    },
+    {
+      "category": "ambiguity",
+      "name": "double it",
+      "ms": 58
+    },
+    {
+      "category": "ambiguity",
+      "name": "remove last",
+      "ms": 56
+    },
+    {
+      "category": "ambiguity",
+      "name": "swap it",
+      "ms": 54
+    },
+    {
+      "category": "ambiguity",
+      "name": "set to 3",
+      "ms": 54
+    },
+    {
+      "category": "ambiguity",
+      "name": "change the quantity",
+      "ms": 51
+    },
+    {
+      "category": "ambiguity",
+      "name": "order 100 dosas",
+      "ms": 63
+    },
+    {
+      "category": "ambiguity",
+      "name": "order 0 idlis",
+      "ms": 60
+    },
+    {
+      "category": "ambiguity",
+      "name": "I am vegan",
+      "ms": 106
+    },
+    {
+      "category": "ambiguity",
+      "name": "I am allergic to sesame",
+      "ms": 95
+    },
+    {
+      "category": "groups",
+      "name": "addition with 1 guest portions",
+      "ms": 43
+    },
+    {
+      "category": "groups",
+      "name": "remove with 1 guest portions",
+      "ms": 12
+    },
+    {
+      "category": "groups",
+      "name": "close with 1 guest portions",
+      "ms": 8
+    },
+    {
+      "category": "groups",
+      "name": "concurrent with 1 guest portions",
+      "ms": 10
+    },
+    {
+      "category": "groups",
+      "name": "stale with 1 guest portions",
+      "ms": 7
+    },
+    {
+      "category": "groups",
+      "name": "addition with 2 guest portions",
+      "ms": 9
+    },
+    {
+      "category": "groups",
+      "name": "remove with 2 guest portions",
+      "ms": 9
+    },
+    {
+      "category": "groups",
+      "name": "close with 2 guest portions",
+      "ms": 8
+    },
+    {
+      "category": "groups",
+      "name": "concurrent with 2 guest portions",
+      "ms": 9
+    },
+    {
+      "category": "groups",
+      "name": "stale with 2 guest portions",
+      "ms": 7
+    },
+    {
+      "category": "groups",
+      "name": "addition with 3 guest portions",
+      "ms": 10
+    },
+    {
+      "category": "groups",
+      "name": "remove with 3 guest portions",
+      "ms": 9
+    },
+    {
+      "category": "groups",
+      "name": "close with 3 guest portions",
+      "ms": 8
+    },
+    {
+      "category": "groups",
+      "name": "concurrent with 3 guest portions",
+      "ms": 9
+    },
+    {
+      "category": "groups",
+      "name": "stale with 3 guest portions",
+      "ms": 8
+    },
+    {
+      "category": "confirmation",
+      "name": "1 idli then yes",
+      "ms": 415
+    },
+    {
+      "category": "confirmation",
+      "name": "2 idli then haan",
+      "ms": 315
+    },
+    {
+      "category": "confirmation",
+      "name": "3 idli then confirm",
+      "ms": 317
+    },
+    {
+      "category": "confirmation",
+      "name": "1 idli then no",
+      "ms": 187
+    },
+    {
+      "category": "confirmation",
+      "name": "2 idli then not yet",
+      "ms": 197
+    },
+    {
+      "category": "confirmation",
+      "name": "3 idli then do not confirm",
+      "ms": 203
+    },
+    {
+      "category": "confirmation",
+      "name": "1 idli then yes but make it two",
+      "ms": 267
+    },
+    {
+      "category": "confirmation",
+      "name": "2 idli then not now",
+      "ms": 175
+    },
+    {
+      "category": "confirmation",
+      "name": "3 idli then cancel that",
+      "ms": 193
+    },
+    {
+      "category": "confirmation",
+      "name": "1 idli then stop",
+      "ms": 210
+    },
+    {
+      "category": "confirmation",
+      "name": "2 idli then don't place it",
+      "ms": 216
+    },
+    {
+      "category": "confirmation",
+      "name": "3 idli then no thanks",
+      "ms": 186
+    },
+    {
+      "category": "confirmation",
+      "name": "1 idli then cancel my order",
+      "ms": 235
+    },
+    {
+      "category": "confirmation",
+      "name": "2 idli then cancel the latest order",
+      "ms": 277
+    },
+    {
+      "category": "confirmation",
+      "name": "3 idli then order cancel karo",
+      "ms": 244
+    }
+  ]
+}

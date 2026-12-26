@@ -18,7 +18,7 @@ export function Group({ code, api, close, editProfile }) {
       setBusy(false)
     }
   }
-  const load = async () => setMenu(await api('group/join', { code }))
+  const load = async () => setMenu(await api('group/join', { code, details: true }))
   useEffect(() => {
     if (code) act(load)
   }, [code])
@@ -35,6 +35,33 @@ export function Group({ code, api, close, editProfile }) {
               <button className="link" onClick={editProfile}>
                 Check your diet and allergies
               </button>
+              {menu.mine?.length > 0 && (
+                <section className="shares">
+                  <strong>
+                    Your share · ₹{menu.mine.reduce((s, d) => s + d.qty * d.price, 0)}
+                  </strong>
+                  {menu.mine.map((d) => (
+                    <div className="row between" key={d.id}>
+                      <small>
+                        {d.qty} × {d.name}
+                      </small>
+                      <button
+                        className="link"
+                        disabled={busy}
+                        onClick={() =>
+                          act(async () => {
+                            await api('group/join', { code, dish_id: d.id, remove: true })
+                            await load()
+                            setHint('Removed one portion of ' + d.name + '.')
+                          })
+                        }
+                      >
+                        Remove one
+                      </button>
+                    </div>
+                  ))}
+                </section>
+              )}
               {!menu.dishes.length && <p>No matching dishes left within the group budget.</p>}
               {menu.dishes.map((d) => (
                 <div className="choice row" key={d.id}>
@@ -67,8 +94,8 @@ export function Group({ code, api, close, editProfile }) {
       ) : (
         <>
           <p>
-            Signed-in friends with the link can add dishes for 30 minutes. Your address
-            stays private. Only you can place the order.
+            Signed-in friends with the link can add dishes for 30 minutes. Your address stays
+            private. Only you can place the order.
           </p>
           {link ? (
             <>

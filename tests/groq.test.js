@@ -506,3 +506,12 @@ test('browse requests with a cuisine recover option cards when Groq asks instead
   assert.equal(pick.kind, 'preview')
   assert.equal(pick.cart.total, cheapest)
 })
+test('an explicit rate limit pauses model requests while local ordering continues', async () => {
+  handler = (_, res) => res.writeHead(429, { 'Retry-After': '25' }).end()
+  const a = await say(await fresh(), 'order a dosa')
+  assert.equal(a.fallback, 'groq_http_429')
+  const b = await say(await fresh(), 'order an idli')
+  assert.equal(b.fallback, 'groq_cooldown')
+  assert.equal(b.kind, 'preview')
+  assert.equal(received.length, 1)
+})

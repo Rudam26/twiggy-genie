@@ -98,11 +98,19 @@ export const tools = {
     commerce.menu,
   ),
   add_to_cart: tool(
-    'Add a dish, set a quantity, remove a dish or clear the cart. Use replace_dish_id to swap atomically. Any edit invalidates the preview.',
+    'Add, decrement, set, remove, clear or undo. A batch adds all lines atomically. Use replace_dish_id to swap. Edits invalidate approval.',
     {
-      dish_id: dishId.optional().describe('Required except for clear'),
+      dish_id: dishId.optional().describe('Required except for clear, undo and batch'),
       quantity: integer.max(50).default(1),
-      action: z.enum(['add', 'set', 'remove', 'clear']).default('add'),
+      action: z
+        .enum(['add', 'set', 'remove', 'clear', 'decrement', 'batch', 'undo'])
+        .default('add'),
+      revision: integer.optional(),
+      lines: z
+        .array(z.strictObject({ dish_id: dishId, quantity: z.int().min(1).max(50) }))
+        .min(1)
+        .max(8)
+        .optional(),
       replace_dish_id: dishId.optional(),
     },
     cart,
@@ -144,7 +152,11 @@ export function execute(id, name, args) {
   if (!Object.hasOwn(tools, name)) throw new Problem('Unknown tool.', 404)
   const def = tools[name]
   const input = def.inputSchema.parse(args)
-  if (name === 'add_to_cart' && input.action !== 'clear' && !input.dish_id)
+  if (
+    name === 'add_to_cart' &&
+    !['clear', 'batch', 'undo'].includes(input.action) &&
+    !input.dish_id
+  )
     throw new Problem('dish_id is required.')
   return atomic(() => def.outputSchema.parse(def.run(user(id), input)))
 }

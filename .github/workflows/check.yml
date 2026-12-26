@@ -15,4 +15,7 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: npm run eval
+      - run: npm run test:challenge
+      - run: npm run dashboard
+      - run: npm run test:regression
       - run: npm run test:ui

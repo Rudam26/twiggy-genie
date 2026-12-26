@@ -167,7 +167,7 @@ test('no description injection escapes, ETA uses delivery coordinates', async ()
     )
   }
 })
-test('group access is add-only, respects both profiles, invalidates consent and can be revoked', async () => {
+test('group access respects both profiles, invalidates consent and can be revoked', async () => {
   const host = await fresh({ address: 'Private address', budget: 2000 }),
     guest = await fresh({ allergens: ['tree_nut'] })
   await add(host)
