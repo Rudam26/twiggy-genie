@@ -217,6 +217,18 @@ export function parse(text, intent) {
       : /\b(veg|vegetarian|shakahari|veggie)\b/.test(text.replace(/non[ -]?veg(etarian)?/g, ''))
         ? 'veg'
         : undefined
+  // Allergy phrases have been extracted. Only treat the request as fully understood
+  // when no unrecognised dish, modifier or instruction remains.
+  const dietaryMeal = Boolean(
+    diet &&
+    /\b(food|meal|dish|dishes|options)\b/.test(clean) &&
+    !clean
+      .replace(
+        /\b(please|show|find|list|suggest|recommend|browse|order|get|me|i|want|a|some|and|jain|eggetarian|veg|vegetarian|shakahari|veggie|food|meal|dish|dishes|options)\b/g,
+        '',
+      )
+      .replace(/[\s,]+/g, ''),
+  )
   const price =
     text
       .replace(/(\d),(?=\d{3})/g, '$1')
@@ -251,7 +263,7 @@ export function parse(text, intent) {
     max_spice: mild ? 2 : light ? 2 : undefined,
     max_eta_minutes: eta ? Number(eta[1]) : quick ? 30 : undefined,
   }
-  if (!place && !query && !cuisine && !spicy && !mild && !light && !quick) {
+  if (!dietaryMeal && !place && !query && !cuisine && !spicy && !mild && !light && !quick) {
     if (intent === 'sweet') f.cuisine = 'Desserts'
     if (intent === 'spicy') f.min_spice = 4
     if (intent === 'quick' && !eta) f.max_eta_minutes = 30
@@ -261,5 +273,11 @@ export function parse(text, intent) {
     /(\d(?:\.\d)?)\s*(?:stars?|\+ rating)|rating (?:over |above |of )?(\d(?:\.\d)?)/,
   )
   if (rating) f.min_rating = Number(rating[1] || rating[2])
-  return { filters: f, qty: quantity(text), cap: price ? Number(price[1]) : undefined, place }
+  return {
+    filters: f,
+    qty: quantity(text),
+    cap: price ? Number(price[1]) : undefined,
+    place,
+    dietaryMeal,
+  }
 }

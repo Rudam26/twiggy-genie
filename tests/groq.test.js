@@ -88,6 +88,67 @@ test('a false no-match for diet filters is checked against the actual menu', asy
   assert.ok(r.cart.items.every((d) => d.jain_friendly && !d.allergens.includes('gluten')))
 })
 
+test('a model-invented spice filter cannot hide a dietary meal or leak into the next turn', async () => {
+  const invented =
+    'No spicy Jain options found within your budget. Would you like to see milder choices instead?'
+  handler = (_, res, step) =>
+    replyMessage(
+      res,
+      step === 0
+        ? {
+            role: 'assistant',
+            tool_calls: [toolCall('s', 'search_restaurants', { min_spice: 5, max_price: 50 })],
+          }
+        : { role: 'assistant', content: invented },
+    )
+  const t = await fresh({ city: 'Delhi', diet: 'jain', allergens: ['gluten'] })
+  const events = await api('chat', { message: 'jain food, gluten free' }, t)
+  const result = events.at(-1)
+  assert.equal(result.kind, 'preview')
+  const searches = events.filter((e) => e.type === 'tool' && e.name === 'search_restaurants')
+  assert.ok(
+    searches.length &&
+      searches.every((e) => e.args.min_spice === undefined && e.args.max_price === 500),
+  )
+  assert.equal(result.engine, 'nlpjs')
+  assert.ok(result.cart.items.every((d) => d.jain_friendly && !d.allergens.includes('gluten')))
+  assert.equal((await api('me', null, t)).orders.length, 0)
+  await say(t, 'show me dessert options')
+  assert.ok(!JSON.stringify(received.at(-1).body.messages).includes(invented))
+})
+
+test('dietary browse remains read-only when Groq adds unsupported filters', async () => {
+  handler = (_, res) =>
+    replyMessage(res, {
+      role: 'assistant',
+      content: 'No spicy vegetarian dishes found. Should I change the budget?',
+    })
+  const t = await fresh()
+  const result = await say(t, 'show me vegetarian food without dairy')
+  assert.equal(result.kind, 'options')
+  assert.ok(
+    result.choices.length &&
+      result.choices.every((d) => d.veg_type === 'veg' && !d.allergens.includes('dairy')),
+  )
+  assert.equal((await api('me', null, t)).cart.total, 0)
+})
+
+test('a dietary order gets one preview even if Groq only lists options', async () => {
+  handler = (_, res, step) =>
+    replyMessage(
+      res,
+      step === 0
+        ? { role: 'assistant', tool_calls: [toolCall('s', 'search_restaurants', { min_spice: 5 })] }
+        : { role: 'assistant', content: 'Here are your options.' },
+    )
+  const t = await fresh({ city: 'Delhi', diet: 'jain', allergens: ['gluten'] })
+  const r = await say(t, 'get me a Jain meal without gluten')
+  assert.equal(r.kind, 'preview')
+  assert.equal(r.cart.items.length, 1)
+  assert.equal(r.cart.items[0].quantity, 1)
+  assert.equal((await api('me', null, t)).orders.length, 0)
+})
+
 test('setting a preference alone cannot prompt an unsolicited model cart edit', async () => {
   handler = (_, res) =>
     replyMessage(res, {

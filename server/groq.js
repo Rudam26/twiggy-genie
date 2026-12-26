@@ -218,6 +218,7 @@ export async function runGroq({
   rawText,
   text,
   filters,
+  dietaryMeal,
   usage,
   state,
   call,
@@ -293,7 +294,10 @@ export async function runGroq({
           if (restaurant?.cuisine.toLowerCase() !== filters.cuisine.toLowerCase())
             throw new Problem('Please ask before substituting a different cuisine.')
         }
-        const safeArgs = sanitizeArgs(name, parsed, u, state, latestCart, suitable, constraints)
+        // For a meal specified entirely by diet and exclusions, those filters
+        // are already in state. Model-generated limits can hide eligible meals.
+        const args = dietaryMeal && name === 'search_restaurants' ? {} : parsed
+        const safeArgs = sanitizeArgs(name, args, u, state, latestCart, suitable, constraints)
         if (name === 'search_restaurants') {
           if (filters.cuisine) safeArgs.cuisine = filters.cuisine
           if (filters.min_rating) safeArgs.min_rating = filters.min_rating
@@ -404,7 +408,12 @@ export async function runGroq({
 
   const refusalPattern =
     /\b(no matching|couldn.?t find|cannot|can.?t|unavailable|not available|exceeds|over your|blocked|conflict|don.?t have|doesn.?t have)\b/i
-  if (searchChoices.length && !cartChanged && !refusalPattern.test(finalText)) {
+  if (
+    searchChoices.length &&
+    !cartChanged &&
+    !refusalPattern.test(finalText) &&
+    (!dietaryMeal || browsePattern.test(text))
+  ) {
     const listedPicks =
       /\n[-*]|\bhere are\b/i.test(finalText) ||
       searchChoices.some((d) =>

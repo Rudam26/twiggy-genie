@@ -294,12 +294,14 @@ async function decide(u, text, state, call, selection, rawText = text, useGroq =
       !search(u, { ...checkFilters, limit: 1 }).restaurants.length
     if (!isUsual && !isMismatch && !unavailable) {
       let mutated = false
+      const previousHistory = state.history
       try {
         const result = await runGroq({
           user: u,
           rawText,
           text,
           filters: parsed.filters,
+          dietaryMeal: parsed.dietaryMeal,
           usage: state.usage,
           state,
           call,
@@ -329,12 +331,13 @@ async function decide(u, text, state, call, selection, rawText = text, useGroq =
         if (
           !mutated &&
           hasConcreteFilter &&
-          noMatch &&
+          (noMatch || parsed.dietaryMeal) &&
           ['clarify', 'refuse'].includes(result.kind) &&
           !current.items.length
         ) {
+          state.history = previousHistory
           const verified = await decide(u, text, state, call, selection, rawText, false)
-          return { ...verified, fallback: 'groq_no_match' }
+          return { ...verified, fallback: noMatch ? 'groq_no_match' : 'groq_clarify' }
         }
         if (
           !mutated &&
@@ -347,8 +350,10 @@ async function decide(u, text, state, call, selection, rawText = text, useGroq =
           )
         ) {
           const direct = await decide(u, text, state, call, selection, rawText, false)
-          if (direct.kind === 'preview' || direct.kind === 'options')
+          if (direct.kind === 'preview' || direct.kind === 'options') {
+            state.history = previousHistory
             return { ...direct, fallback: 'groq_clarify' }
+          }
         }
         return { ...result, engine: 'groq' }
       } catch (err) {
