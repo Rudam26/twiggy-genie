@@ -33,6 +33,9 @@ Open [the local app](http://127.0.0.1:3000). No database setup, API key or model
 - **Share** generates an expiring group link after the first dish. Open it in a private window and sign in with a second account. Only the host can check out. For another device use a public HTTPS deployment.
 - **Surprise me** uses Indian meal times. **My usual** uses earlier orders. Try “mujhe teekha khana chahiye 300 ke andar”. The microphone fills the text box for review. The speaker reads replies aloud. Speech availability and microphone permission depend on the browser. Some browsers send audio to their speech service.
 - Order status advances every 15 seconds through PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED. Cancel during the first two stages. Changes appear in chat and Orders through SSE.
+- **Explore** lists restaurants, opening status and compatible menus. Filter by diet or saved items, search dishes, or sort by price, rating, ETA or distance. Weather suggestions use the city centre. **Track delivery** shows a simulated straight-line trip with a countdown.
+- Ask “Do logo ke liye kuch suggest karo” and then “the second one”. Check that the preview still has two portions. Try “show me desserts” and “cheapest one” in Bengaluru. **Retry voice** replaces the last transcription while keeping any typed prefix. Review and send each voice response, including a spoken confirmation.
+- **Picks for me** ranks compatible dishes using recent orders in this city. **My usual** recalls the last eligible order. Open **My profile → Preference memory** to inspect or clear these patterns, then save. Clearing memory preserves receipts and favourites.
 
 ## Get an MCP test token
 
@@ -83,6 +86,7 @@ Search also supports query, restaurant_id, city, diet, exclude_allergens, min_pr
 ```sh
 npm test
 npm run eval
+npm run test:regression
 npm run test:ui
 ```
 
@@ -94,13 +98,17 @@ The [evaluation script](scripts/eval.js) seeds a separate in-memory web account 
 | --- | --- |
 | Task success | 35 / 40 (87.5%) |
 | Detected constraint violations | 0 |
-| Mean MCP tool calls per task | 3.20 |
-| Mean wall time per task | 194.10 ms |
+| Mean MCP tool calls per task | 3.58 |
+| Mean wall time per task | 166.15 ms |
 | Model API charges for the run | ₹0 |
 
 Timings include chat streaming, automated follow-ups and state checks, excluding initial startup, token creation and human think time. Local CPU, hosting and network costs are outside the API charge. [Per-task results](eval-results.json) are a snapshot. Rerunning overwrites the file and timing varies.
 
-**Public deployment check.** On 23 December 2026, all 40 requests were also run against the live service at commit [3f78b81](https://github.com/Rudam26/twiggy-genie/commit/3f78b812b42d1c743b463a288ed34b3c4f7ad9cf). The results matched the local run with 35 passes and zero detected constraint violations. The timing in the table is for local execution. A separate public MCP client check exercised all eight tools, including high-value checkout, cross-user isolation and rejection of reused confirmation IDs.
+The 35 local passes include 17 confirmed simulated orders, 11 expected refusals and 7 required clarifications. The separate regression suite checks five conversation patterns across six cities and four diets. It verifies selections against displayed cards and checks refusals against compatible menus.
+
+**Public deployment check.** On 26 December 2026 the live service at [f892943](https://github.com/Rudam26/twiggy-genie/commit/f89294313ee73dd9c43f83f7bdd9eb164b1b916d) passed 34 of 40 scenarios with zero detected violations. In addition to the five unavailable requests below, Genie missed a qualifying Jain, gluten-free meal in Delhi. The follow-up fix verifies a model's no-match response against the catalogue. This measurement predates that fix.
+
+Run `npm run eval:live` separately to check the public deployment. It creates 40 temporary demo accounts, uses the deployed model quota and saves `eval-live.json` with the release, tool counts, response times, reported tokens and fallbacks. The run above had 57 turns, including 5 handled by Groq and 9 falling back to local processing. The remaining turns used local logic directly. Six of 32 model requests lacked usage data, so the reported 34,231 input and 1,697 output tokens are partial. The script leaves the live charge unknown.
 
 **Five misses** are recorded. Request 5 asks for ten paneer biryanis in Pune with ₹400. No matching local restaurant exists, and ₹40 per portion is below every dataset price. Requests 15 and 29 want chicken biryani in Delhi and Pune. Requests 20 and 34 want desserts in Mumbai and Hyderabad. None has a qualifying open seller. The separate automated ₹2,401 checkout test exercises both approvals. These are the supplied examples, not hidden judge results.
 

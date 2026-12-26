@@ -41,6 +41,7 @@ export function join(guestId, body) {
     const choices = dishes.filter(
       (d) =>
         suitable(d, guestLimits) &&
+        d.price <= Math.min(guest.profile.budget, guestLimits.cap ?? Infinity) &&
         allowed(d, guest.profile.diet) &&
         !d.allergens.some((a) => guest.profile.allergens.includes(a)),
     )

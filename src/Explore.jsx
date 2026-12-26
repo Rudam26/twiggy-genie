@@ -3,6 +3,7 @@ import { Heart, ChevronRight, Plus, CloudSun, Search, ArrowLeft } from 'lucide-r
 import { Modal, display } from './Profile.jsx'
 import { CITY_CENTERS } from './MapPicker.jsx'
 import L from 'leaflet'
+import { preferences } from '../shared/preferences.js'
 
 async function cityWeather(city, api) {
   const weather = await api('weather')
@@ -72,13 +73,10 @@ export function Explore({ me, api, close, send, Photo, onSave, busy }) {
     })
     .sort((a, b) => Number(b.is_open) - Number(a.is_open) || compare(a, b))
   const current = rows?.find((r) => r.id === selected)
-  const history = me.orders.filter(
-    (o) => o.city === p.city && o.status !== 'CANCELLED' && o.created_at > (p.rememberSince ?? 0),
+  const memory = preferences(me.orders, p)
+  const usual = [memory?.mealCuisine, memory?.cuisine].find((cuisine) =>
+    list.some((r) => r.is_open && r.cuisine === cuisine),
   )
-  const votes = new Map()
-  for (const o of history)
-    votes.set(o.restaurant.cuisine, (votes.get(o.restaurant.cuisine) || 0) + 1)
-  const usual = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0]
   const warm = weather?.wet || weather?.temperature < 22
   const weatherPick = warm ? /dosa|biryani|paratha|curry|noodles/i : /custard|salad|rasmalai|fruit/i
   const idea =

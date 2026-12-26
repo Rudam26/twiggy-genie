@@ -80,6 +80,7 @@ export const tools = {
       restaurant_id: restaurantId.optional(),
       cuisine: str.max(64).optional(),
       min_rating: num.min(0).max(5).optional(),
+      sort_by: z.enum(['price', 'eta_minutes', 'rating']).optional(),
       include_closed: bool.optional(),
       limit: integer.min(1).max(20).optional(),
     },
@@ -117,15 +118,13 @@ export const tools = {
   place_order: tool(
     'Only after explicit approval, redeem a preview ID. If requires_second_confirmation is true, ask again and wait for another yes before redeeming the new ID.',
     { confirmation_id: str.min(1).max(128) },
-    preview
-      .partial()
-      .extend({
-        requires_second_confirmation: bool,
-        message: str.optional(),
-        order_id: str.optional(),
-        status: str.optional(),
-        order: order.optional(),
-      }),
+    preview.partial().extend({
+      requires_second_confirmation: bool,
+      message: str.optional(),
+      order_id: str.optional(),
+      status: str.optional(),
+      order: order.optional(),
+    }),
     commerce.place,
   ),
   track_order: tool(

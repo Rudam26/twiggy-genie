@@ -203,6 +203,10 @@ try {
   await click('Close')
   await click('New chat')
   await button('My usual').waitFor()
+  await click('Picks for me')
+  await page.getByText(/used your recent orders/).waitFor()
+  await page.locator('.choice').first().waitFor()
+  await click('New chat')
   await click('Edit')
   await page.getByRole('combobox', { name: 'City' }).selectOption('Mumbai')
   await page.getByLabel('Delivery address').fill('Demo Mumbai street')
@@ -295,6 +299,47 @@ try {
   await click('Voice input')
   await page.getByText(/Microphone access/).waitFor()
   assert.equal(await button('Voice input').getAttribute('aria-pressed'), 'false')
+  await send('clear cart')
+  await click('New chat')
+  await page.evaluate(() => {
+    let attempts = 0
+    window.SpeechRecognition = class {
+      start() {
+        this.onresult({ results: [[{ transcript: attempts++ ? 'desserts' : 'dosa' }]] })
+      }
+      stop() {
+        this.onend()
+      }
+    }
+  })
+  const input = page.getByLabel('Message Genie')
+  await input.fill('show me')
+  await click('Voice input')
+  await visible('Listening in English · Tap the mic to stop')
+  assert.ok(await button('Send message').isDisabled())
+  await click('Voice input')
+  assert.equal(await input.inputValue(), 'show me dosa')
+  await click('Retry voice')
+  await click('Voice input')
+  assert.equal(await input.inputValue(), 'show me desserts')
+  await click('Send message')
+  await page.locator('.choice').first().waitFor()
+  await send('cheapest one')
+  await visible('Order preview')
+  await page.evaluate(() => {
+    window.SpeechRecognition = class {
+      start() {
+        this.onresult({ results: [[{ transcript: this.lang === 'hi-IN' ? 'हाँ' : 'yes' }]] })
+        this.onend()
+      }
+    }
+  })
+  await click('Voice language')
+  await click('Voice input')
+  assert.equal(await input.inputValue(), 'हाँ')
+  assert.equal(await page.getByText('Placed', { exact: true }).count(), 0)
+  await click('Send message')
+  await visible('Placed')
   run('DELETE FROM sessions')
   await send('show me options')
   await button('Sign in').waitFor()

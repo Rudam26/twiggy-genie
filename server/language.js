@@ -117,6 +117,17 @@ const names = [
   'upma',
   'crab',
   'rasmalai',
+  'pizza',
+  'burger',
+  'sushi',
+  'pasta',
+  'momos',
+  'momo',
+  'fries',
+  'tacos',
+  'taco',
+  'sandwich',
+  'coffee',
 ].sort((a, b) => b.length - a.length)
 const allergies = {
   peanut: 'peanuts?|groundnuts?|moongfali',
@@ -163,7 +174,7 @@ export function parse(text, intent) {
     .replace(/eggs/g, 'egg')
   const exclude_allergens = []
   // Expand a list like "without egg, peanut and dairy" before extracting dish names.
-  const ingredient = Object.values(allergies).join('|')
+  const ingredient = [...Object.values(allergies), 'nuts?'].join('|')
   const list = new RegExp(
     '\\b(no|without|avoid|exclude|skip|allergic to|allergy to|bina) ((?:' +
       ingredient +
@@ -174,7 +185,8 @@ export function parse(text, intent) {
   )
   clean = clean.replace(
     list,
-    (_, prefix, items) => prefix + ' ' + items.replace(/\s*(?:,|and|or|&)\s*/g, ' ' + prefix + ' '),
+    (_, prefix, items) =>
+      prefix + ' ' + items.replace(/\s*(?:,|&|\band\b|\bor\b)\s*/g, ' ' + prefix + ' '),
   )
   for (const [tag, words] of Object.entries(allergies)) {
     clean = clean.replace(
@@ -193,8 +205,8 @@ export function parse(text, intent) {
     )
   }
   if (
-    /\b(?:nut[- ]free|(?:no|without|avoid|skip|exclude|allergic to|don.t want|not want|cannot eat|can.t eat) (?:any\s*)?nuts?)\b/.test(
-      text,
+    /\b(?:nuts?[- ](?:free|allergy)|(?:no|without|avoid|skip|exclude|allergic to|allergy to|bina|don.t want|not want|cannot eat|can.t eat) (?:any\s*)?nuts?)\b/.test(
+      clean,
     )
   )
     exclude_allergens.push('tree_nut', 'peanut')
@@ -209,7 +221,7 @@ export function parse(text, intent) {
     text
       .replace(/(\d),(?=\d{3})/g, '$1')
       .match(
-        /(?:under|below|within|budget(?: of)?|up to|max(?:imum)?|less than|at most|upto)\s*(?:rs\.?|₹|inr)?\s*(\d+)\b(?!\s*min)/,
+        /(?:under|below|within|budget(?: of| is)?|up to|max(?:imum)?|less than|at most|upto)\s*(?:rs\.?|₹|inr)?\s*(\d+)\b(?!\s*min)/,
       ) ||
     text.match(/(?:₹|rs\.?)\s*(\d+)/) ||
     text.match(/(\d+)\s*(?:rupees|rs\b|ke andar|se kam)/)

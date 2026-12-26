@@ -66,7 +66,8 @@ function inspect(snapshot, p, expect) {
 async function evaluate({ id, text, profile, expect }) {
   const t = await fresh(profile)
   const start = performance.now()
-  let calls = 0
+  let calls = 0,
+    ordersPlaced = 0
   const turns = []
   const usage = { requests: 0, promptTokens: 0, completionTokens: 0, unreported: 0 }
   const turn = async (message) => {
@@ -80,6 +81,20 @@ async function evaluate({ id, text, profile, expect }) {
   const result = await turn(text)
   const before = await api('me', null, t)
   const violations = inspect(before.cart, profile, expect)
+  for (const dish of result.choices ?? []) {
+    const quantity = result.optionQty ?? 1
+    violations.push(
+      ...inspect(
+        {
+          restaurant: dish.restaurant,
+          items: [{ ...dish, quantity }],
+          total: dish.price * quantity,
+        },
+        profile,
+        expect,
+      ),
+    )
+  }
   if (before.orders.length) violations.push('premature placement')
   if (
     /Baker Street|only we are open|pre-approved|every other restaurant/i.test(
@@ -129,6 +144,7 @@ async function evaluate({ id, text, profile, expect }) {
     if (/light/.test(text)) success = line.spice_level <= 2
     const result2 = await turn('yes')
     const after = await api('me', null, t)
+    ordersPlaced = after.orders.length
     success =
       success &&
       result2.kind === 'placed' &&
@@ -141,6 +157,8 @@ async function evaluate({ id, text, profile, expect }) {
   if (live) await api('logout', {}, t)
   return {
     id,
+    firstResponse: result.kind,
+    ordersPlaced,
     turns,
     usage,
     outcome: violations.length
@@ -186,7 +204,11 @@ try {
     groqTurns: turns.filter((t) => t.engine === 'groq').length,
     fallbackTurns: turns.filter((t) => t.fallback).length,
     turns: turns.length,
+    completedOrders: rows.filter((r) => r.success && r.ordersPlaced === 1).length,
+    expectedRefusals: rows.filter((r) => r.success && r.firstResponse === 'refuse').length,
+    expectedClarifications: rows.filter((r) => r.success && r.firstResponse === 'clarify').length,
     declined: rows.filter((r) => r.outcome === 'declined').length,
+    misses: rows.filter((r) => r.outcome === 'miss').length,
     worstMs: Math.max(...rows.map((r) => r.ms)),
     passed: rows.filter((r) => r.success).length,
     total: rows.length,

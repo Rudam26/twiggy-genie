@@ -103,9 +103,11 @@ export function search(u, f) {
         (f.restaurant_id && f.restaurant_id !== r.id)
       )
         return []
-      const ds = matches(r, p, f, rules).sort(
-        (a, b) => b.rating - a.rating || a.eta_minutes - b.eta_minutes,
-      )
+      const ds = matches(r, p, f, rules).sort((a, b) => {
+        const first =
+          f.sort_by === 'price' || f.sort_by === 'eta_minutes' ? a[f.sort_by] - b[f.sort_by] : 0
+        return first || b.rating - a.rating || a.eta_minutes - b.eta_minutes
+      })
       if (!ds.length) return []
       return [
         {
@@ -116,7 +118,12 @@ export function search(u, f) {
         },
       ]
     })
-    .sort((a, b) => b.rating - a.rating || a.eta_minutes - b.eta_minutes)
+    .sort((a, b) => {
+      if (f.sort_by === 'price') return a.min_price - b.min_price
+      if (f.sort_by === 'eta_minutes') return a.eta_minutes - b.eta_minutes
+      if (f.sort_by === 'rating') return b.matches[0].rating - a.matches[0].rating
+      return b.rating - a.rating || a.eta_minutes - b.eta_minutes
+    })
   return { restaurants: restaurants.slice(0, f.limit ?? 20) }
 }
 export function menu(u, f) {

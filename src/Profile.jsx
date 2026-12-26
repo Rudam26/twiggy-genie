@@ -1,6 +1,7 @@
 ﻿import React, { useEffect, useState } from 'react'
 import { X, LogOut, LocateFixed, ShieldCheck, MapPin } from 'lucide-react'
 import { MapPicker } from './MapPicker.jsx'
+import { preferences } from '../shared/preferences.js'
 export const diets = {
   veg: 'Vegetarian',
   jain: 'Jain',
@@ -49,6 +50,7 @@ export function Profile({ me, mode, close, save, logout, pending }) {
   const [strength, setStrength] = useState('')
   const [tab, setTab] = useState(mode)
   const [draft, setDraft] = useState(me.profile)
+  const memory = tab === 'profile' && preferences(me.orders, draft)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [mapMode, setMapMode] = useState(null)
@@ -315,53 +317,26 @@ export function Profile({ me, mode, close, save, logout, pending }) {
               Suggestions use recent orders in this city. Clearing memory keeps your receipts and
               saved favourites.
             </small>
-            {(() => {
-              const orders = me.orders.filter(
-                (o) =>
-                  o.created_at > (draft.rememberSince ?? 0) &&
-                  o.status !== 'CANCELLED' &&
-                  o.city === draft.city,
-              )
-              if (!orders.length) return <small>No remembered meals in this city.</small>
-              const top = (fields) =>
-                [...new Set(fields)].sort(
-                  (a, b) =>
-                    fields.filter((f) => f === b).length - fields.filter((f) => f === a).length,
-                )[0]
-              return (
-                <>
-                  <p>
-                    {top(orders.map((o) => o.restaurant.name))} ·{' '}
-                    {top(orders.map((o) => o.restaurant.cuisine))}
-                  </p>
-                  <small>
-                    Average spend ₹
-                    {Math.round(orders.reduce((s, o) => s + o.total, 0) / orders.length)} · Typical
-                    spice {top(orders.flatMap((o) => o.items.map((d) => d.spice_level)))}/5 ·
-                    Usually{' '}
-                    {top(
-                      orders.map((o) => {
-                        const h = new Date(o.created_at + 330 * 60000).getUTCHours()
-                        return h < 11
-                          ? 'breakfast'
-                          : h < 16
-                            ? 'lunch'
-                            : h < 18
-                              ? 'snacks'
-                              : 'dinner'
-                      }),
-                    )}
-                  </small>
-                  <button
-                    type="button"
-                    className="link"
-                    onClick={() => update({ rememberSince: Date.now() })}
-                  >
-                    Clear preference memory
-                  </button>
-                </>
-              )
-            })()}
+            {memory ? (
+              <>
+                <p>
+                  {memory.restaurant} · {memory.cuisine}
+                </p>
+                <small>
+                  Average spend ₹{memory.spend} · Typical spice {memory.spice}/5
+                  {memory.mealCuisine && ' · ' + memory.mealCuisine + ' for ' + memory.meal}
+                </small>
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => update({ rememberSince: Date.now() })}
+                >
+                  Clear preference memory
+                </button>
+              </>
+            ) : (
+              <small>No remembered meals in this city.</small>
+            )}
           </details>
         )}
         {error && <div role="alert">{error}</div>}

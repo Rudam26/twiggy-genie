@@ -15,6 +15,10 @@
 
 ## If the judges ask
 
+**How do you know the assistant remembers the options?** In Bengaluru, ask “show me desserts”. Note the lowest price in the cards and say “cheapest one”. The server resolves that reference using the IDs it actually showed. Start another example with an empty cart and ask “Do logo ke liye kuch suggest karo”. Select the second option and check both portions and their combined cost.
+
+**What happens when the model is wrong?** A public test returned “no matching restaurants” for Jain, gluten-free food in Delhi even though matching dishes existed. Genie now checks a no-match reply against the filtered menu. The evaluation labels these recoveries separately from successful Groq turns. The local 35 passes include 17 orders, 11 expected refusals and 7 clarifications.
+
 **What is MCP?** It is a common way for assistants to discover and use functions. Our server lists eight functions with instructions about what each accepts and returns. Genie and the external Inspector use the same endpoint.
 
 **Why keep the confirmation in code?** An assistant can misunderstand a message. The server creates a one-time code for a specific user and a specific version of their cart. The code expires in five minutes. Changing even one quantity invalidates it. The server also checks for an extra approval above ₹2,000.

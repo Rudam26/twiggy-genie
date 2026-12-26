@@ -280,14 +280,36 @@ export async function runGroq({
           throw new Problem(`Tool "${name}" is not available to the assistant.`)
         }
         const parsed = tc?.function?.arguments ? JSON.parse(tc.function.arguments) : {}
-        if (name === 'add_to_cart' && browsePattern.test(text))
+        if ((name === 'add_to_cart' || name === 'preview_order') && browsePattern.test(text))
           throw new Problem('Only show options. Do not edit the cart.')
+        if (
+          name === 'add_to_cart' &&
+          ((parsed.action && parsed.action !== 'add') || parsed.replace_dish_id)
+        ) {
+          throw new Problem('Ask the customer to specify a cart edit first.')
+        }
         if (name === 'add_to_cart' && filters.cuisine) {
           const restaurant = places.find((r) => r.id === items.get(parsed.dish_id)?.restaurant_id)
           if (restaurant?.cuisine.toLowerCase() !== filters.cuisine.toLowerCase())
             throw new Problem('Please ask before substituting a different cuisine.')
         }
         const safeArgs = sanitizeArgs(name, parsed, u, state, latestCart, suitable, constraints)
+        if (name === 'search_restaurants') {
+          if (filters.cuisine) safeArgs.cuisine = filters.cuisine
+          if (filters.min_rating) safeArgs.min_rating = filters.min_rating
+          if (filters.restaurant_id) safeArgs.restaurant_id = filters.restaurant_id
+          safeArgs.include_closed = false
+          safeArgs.max_price = Math.min(safeArgs.max_price, Math.max(0, budget - latestCart.total))
+          if (latestCart.restaurant) safeArgs.restaurant_id = latestCart.restaurant.id
+        }
+        if (name === 'add_to_cart' && safeArgs.dish_id) {
+          const restaurant = places.find((r) => r.id === items.get(safeArgs.dish_id)?.restaurant_id)
+          if (
+            (filters.restaurant_id && restaurant?.id !== filters.restaurant_id) ||
+            restaurant?.rating < filters.min_rating
+          )
+            throw new Problem('This restaurant does not match your request.')
+        }
         const result = await call(name, safeArgs)
         if (name === 'add_to_cart') {
           latestCart = result

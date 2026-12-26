@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
+import { mealAt, preferences } from '../shared/preferences.js'
 import {
   ArrowUp,
   ArrowUpRight,
@@ -96,9 +97,8 @@ function Photo({ name }) {
   const index = photos.indexOf(name)
   return index < 0 ? <Utensils size={23} /> : <span className={'photo photo' + index} />
 }
-function Welcome({ send, profile, usual }) {
-  const hour = new Date(Date.now() + 330 * 60000).getUTCHours()
-  const moment = hour < 11 ? 'breakfast' : hour < 16 ? 'lunch' : hour < 18 ? 'a snack' : 'dinner'
+function Welcome({ send, profile, memory }) {
+  const moment = mealAt()
   const categories = ['North Indian', 'South Indian', 'Chinese', 'Desserts']
   if (['Mumbai', 'Hyderabad', 'Chennai'].includes(profile.city))
     categories.splice(
@@ -140,10 +140,15 @@ function Welcome({ send, profile, usual }) {
           <Clock3 size={16} />
           In 30 minutes
         </button>
-        <button onClick={() => send(usual ? 'My usual' : 'Surprise me with ' + moment)}>
-          {usual ? <RotateCcw size={16} /> : <Sparkles size={16} />}{' '}
-          {usual ? 'My usual' : 'Surprise me'}
+        <button onClick={() => send(memory ? 'My usual' : 'Surprise me with ' + moment)}>
+          {memory ? <RotateCcw size={16} /> : <Sparkles size={16} />}{' '}
+          {memory ? 'My usual' : 'Surprise me'}
         </button>
+        {memory && (
+          <button onClick={() => send('Suggest ' + moment + ' picks for me')}>
+            <Sparkles size={16} /> Picks for me
+          </button>
+        )}
       </div>
     </div>
   )
@@ -551,6 +556,7 @@ function Workspace({ account, logout }) {
   const [listening, setListening] = useState(false),
     [sound, setSound] = useState(false)
   const [language, setLanguage] = useState('en-IN')
+  const [voicePrefix, setVoicePrefix] = useState(null)
   const [tracked, setTracked] = useState('')
   const delivery = me.orders.find((o) => o.order_id === tracked)
   function track(id) {
@@ -635,7 +641,8 @@ function Workspace({ account, logout }) {
   const updateLast = (fn) => setMessages((ms) => [...ms.slice(0, -1), fn(ms.at(-1))])
   async function send(value, selection) {
     const question = value.trim()
-    if (!question || busy) return
+    if (!question || busy || listening) return
+    setVoicePrefix(null)
     open('')
     setBusy(true)
     setInput('')
@@ -699,6 +706,7 @@ function Workspace({ account, logout }) {
     if (busy) return
     setBusy(true)
     setInput('')
+    setVoicePrefix(null)
     mic.current?.abort()
     window.speechSynthesis?.cancel()
     box.current?.focus()
@@ -711,7 +719,7 @@ function Workspace({ account, logout }) {
       setBusy(false)
     }
   }
-  function voice() {
+  function voice(retry = false) {
     if (listening) {
       mic.current?.stop()
       return
@@ -724,9 +732,12 @@ function Workspace({ account, logout }) {
       const r = new Recognition()
       r.lang = language
       r.interimResults = true
-      const before = input.trim()
+      const before = retry ? voicePrefix : input.trim()
+      setVoicePrefix(before)
+      if (retry) setInput(before)
       r.onresult = (e) => {
-        const transcript = e.results[0][0].transcript.trim()
+        if (mic.current !== r) return
+        const transcript = Array.from(e.results, (result) => result[0].transcript.trim()).join(' ')
         setInput([before, transcript].filter(Boolean).join(' ').slice(0, 600))
         box.current?.focus()
       }
@@ -832,12 +843,7 @@ function Workspace({ account, logout }) {
               <Welcome
                 send={send}
                 profile={me.profile}
-                usual={me.orders.some(
-                  (o) =>
-                    o.created_at > (me.profile.rememberSince ?? 0) &&
-                    o.city === me.profile.city &&
-                    o.status !== 'CANCELLED',
-                )}
+                memory={preferences(me.orders, me.profile)}
               />
             ) : (
               messages.map((m, i) => (
@@ -867,7 +873,10 @@ function Workspace({ account, logout }) {
                   listening ? 'Listening…' : 'Ask Genie for a dish, cuisine, or craving…'
                 }
                 value={input}
-                onChange={(e) => setInput(e.target.value)}
+                onChange={(e) => {
+                  setVoicePrefix(null)
+                  setInput(e.target.value)
+                }}
               />
               <button
                 type="button"
@@ -882,7 +891,7 @@ function Workspace({ account, logout }) {
               <button
                 type="button"
                 className={'icon mic ' + (listening ? 'recording' : '')}
-                onClick={voice}
+                onClick={() => voice()}
                 aria-label="Voice input"
                 aria-pressed={listening}
                 title={listening ? 'Stop listening' : 'Speak your request'}
@@ -903,6 +912,18 @@ function Workspace({ account, logout }) {
                 <span role="status">
                   Listening in {language === 'en-IN' ? 'English' : 'Hindi'} · Tap the mic to stop
                 </span>
+              ) : voicePrefix !== null ? (
+                <>
+                  Review before sending
+                  <button
+                    className="link"
+                    type="button"
+                    disabled={busy}
+                    onClick={() => voice(true)}
+                  >
+                    Retry voice
+                  </button>
+                </>
               ) : (
                 <>
                   <ShieldCheck size={14} /> Genie always asks before placing an order

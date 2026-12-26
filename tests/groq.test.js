@@ -74,6 +74,35 @@ test('health reports groq when GROQ_API_KEY is set and never exposes the key', a
   assert.ok(!JSON.stringify(data).includes('test-groq-key'))
 })
 
+test('a false no-match for diet filters is checked against the actual menu', async () => {
+  handler = (_, res) =>
+    replyMessage(res, {
+      role: 'assistant',
+      content: 'No matching restaurants found. Any specific dish or cuisine you’d like to try?',
+    })
+  const t = await fresh({ city: 'Delhi', diet: 'jain', allergens: ['gluten'] })
+  const r = await say(t, 'jain food, gluten free')
+  assert.equal(r.kind, 'preview')
+  assert.equal(r.fallback, 'groq_no_match')
+  assert.equal(r.engine, 'nlpjs')
+  assert.ok(r.cart.items.every((d) => d.jain_friendly && !d.allergens.includes('gluten')))
+})
+
+test('setting a preference alone cannot prompt an unsolicited model cart edit', async () => {
+  handler = (_, res) =>
+    replyMessage(res, {
+      role: 'assistant',
+      tool_calls: [toolCall('add', 'add_to_cart', { dish_id: 'D0001' })],
+    })
+  const t = await fresh()
+  for (const message of ['I have a peanut allergy', 'my budget is 400', 'without dairy']) {
+    assert.equal((await say(t, message)).kind, 'clarify')
+    assert.equal((await api('me', null, t)).cart.total, 0)
+  }
+  assert.equal(received.length, 0)
+  assert.equal((await api('me', null, t)).cart.budget, 400)
+})
+
 test('Groq tool-calling flow runs through MCP tools and waits for explicit yes before ordering', async () => {
   let step = 0
   handler = (req, res) => {
