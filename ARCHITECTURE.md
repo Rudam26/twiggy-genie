@@ -68,9 +68,31 @@ A preview saves a hash, user, revision, confirmation stage and five-minute expir
 
 An external assistant is responsible for actually displaying the preview and asking its user. The protocol proves a valid sequence of tool calls. A bearer token alone cannot prove a human clicked a particular UI. Genie enforces explicit replies in its own dialogue code.
 
+## Data model
+
+The [SQLite schema](server/db.js) stores account and order state. Restaurant and dish IDs refer to the supplied JSON catalogue loaded by [the commerce service](server/commerce.js).
+
+| Table | Key and relationship | What it stores |
+| --- | --- | --- |
+| `users` | One row per web or evaluation user | Profile JSON, cart revision and, for web users, email and salted password hash |
+| `sessions` | Token digest points to a user | Session expiry |
+| `cart` | One line per user and dish ID | Current quantity |
+| `cart_limits` | At most one row per user | Active chat restrictions |
+| `confirmations` | At most one row per user | Approval digest, revision, expiry and whether a second approval is required |
+| `cart_undo` | At most one row per user | Previous cart and participant shares, bound to the revision that can undo the edit |
+| `invites` | One active link per host | Invite digest and expiry |
+| `contributions` | Host, guest and dish ID together identify a contribution | Guest quantity in the host's cart |
+| `orders` | Each order ID points to its owner | Creation time, checkout snapshot and cancellation flag |
+
+## Trade-offs
+
+- **One service and SQLite.** A local transaction can update the cart, contributions and approvals together. This keeps setup simple. Temporary storage can lose state on restart, and multiple replicas would need shared storage.
+- **Model plus local rules.** Groq can interpret varied requests. Local rules keep common edits and checkout available during model outages. Unfamiliar wording can still require clarification.
+- **Simulated delivery.** Computing status from elapsed time keeps the demo reproducible without a background queue. Travel time uses straight-line distance and cannot reflect actual traffic or routes.
+
 ## State and simulation
 
-- SQLite tables are users, sessions, cart, cart_limits, confirmations, orders, invites, contributions and cart_undo. Cart limits apply to chat, direct edits, group additions and checkout. The catalogue is loaded once from the original JSON. Order snapshots preserve prices and delivery details. Per-token dialogue context lives in memory and resets on restart.
+- Cart limits apply to chat, direct edits, group additions and checkout. The catalogue is loaded once from the original JSON. Order snapshots preserve prices and delivery details. Per-token dialogue context lives in memory and resets on restart.
 - Cart increments and decrements use the latest quantity inside the transaction. A host edit saves one undo snapshot with participant quantities. Guest changes invalidate the host's undo snapshot. Undo restores only a matching revision and validates each dish again. Restaurant switches require explicit confirmation in the UI and a matching revision on the server.
 - Chat limits can narrow the saved budget and set a per-portion price. Removing a chip changes only chat rules. Clearing a cart keeps these rules. Starting a new conversation or completing checkout resets them. Allergy matching is limited to catalogue tags and supported expressions.
 - Personalised suggestions use up to 20 recent receipts. Cancelled orders, other cities and orders before the memory reset are excluded. Local code ranks compatible results by cuisine, restaurant, spice, spending and Indian meal time. Explicit price, ETA or rating sorts take precedence. Clearing memory sets a cutoff and leaves receipts available under Orders.

@@ -14,6 +14,33 @@ Open the web app once before testing to give the free server time to wake up. Us
 
 [Walkthrough](WALKTHROUGH.md) · [Architecture and safety](ARCHITECTURE.md) · [Supplied requests](eval-results.json) · [Additional scenarios](challenge-results.json) · [Offline scorecard](docs/scorecard.html)
 
+## Test logins
+
+**Web demo.** Choose **Create account** at the [live link](https://twiggy-genie-irmi.onrender.com/). Registration signs you in immediately. There is no email verification. Each judge gets a separate cart and order history. Use a fresh address for each test, replacing `<unique-id>` below with your own random letters or numbers.
+
+| Test | Email to register | Profile |
+| --- | --- | --- |
+| Ordering and allergies | `judge-<unique-id>@example.com` | Bengaluru, City centre, Vegetarian, Peanut, ₹500 |
+| Group guest or high-value checkout | `guest-<unique-id>@example.com` | Bengaluru, City centre, Vegetarian, ₹3,000 |
+
+Choose a unique demo password of at least eight characters. To test returning access, sign out under **My profile**, then select **Sign in** with the same email and password. Use a separate private window for a second user. Public demo storage can reset when the host restarts. If that happens, register a new account. No shared password or personal address is needed.
+
+**Automated judges.** [Request a fresh MCP token](#get-an-mcp-test-token) for each profile. This route requires no web login.
+
+## Feature status
+
+| Area | Status and how to check |
+| --- | --- |
+| Accounts and commerce | Working. Change a profile, browse a menu and add a dish. Each cart belongs to one account and one restaurant. |
+| MCP and Genie | Working. All eight tools have typed inputs and outputs. Expand the chat trace to inspect calls and the engine used. |
+| Guardrails | Working against the supplied catalogue tags. Checkout requires approval of a preview. Totals above ₹2,000 require a second approval. |
+| Tracking and cancellation | Simulated. Order updates stream to the browser. Cancel during the first two stages. |
+| Personalisation, group carts and Hinglish | Available. Try **Picks for me** after a completed order or **Share** with a second account. |
+| Voice, weather and maps | Optional. Browser support, permissions and third-party availability affect these features. Typing and manual addresses remain available. |
+| Evaluation | [35 of 40 supplied cases passed locally](#reproduce-the-evaluation) with zero detected violations. Five unavailable requests count as misses. |
+
+[AI usage log](#ai-usage-log) · [Setup](#try-it) · [Environment settings](#environment-settings)
+
 ![Genie chat and cart](docs/genie.png)
 
 ## Try it
@@ -38,6 +65,17 @@ Open [the local app](http://127.0.0.1:3000). No database setup, API key or model
 - **Explore** lists restaurants, opening status and compatible menus. Filter by diet or saved items, search dishes, or sort by price, rating, ETA or distance. Weather suggestions use the city centre. **Track delivery** shows a simulated straight-line trip with a countdown.
 - Ask “Do logo ke liye kuch suggest karo” and then “the second one”. Check that the preview still has two portions. Try “show me desserts” and “cheapest one” in Bengaluru. **Retry voice** replaces the last transcription while keeping any typed prefix. Review and send each voice response, including a spoken confirmation.
 - **Picks for me** ranks compatible dishes using recent orders in this city. **My usual** recalls the last eligible order. Open **My profile → Preference memory** to inspect or clear these patterns, then save. Clearing memory preserves receipts and favourites.
+
+## Environment settings
+
+The default local run needs no secrets. See [`.env.example`](.env.example) for the optional Groq settings. To use Groq locally, copy the example into a private `.env` file, set `GROQ_API_KEY`, then run these commands after `npm ci`.
+
+```sh
+npm run build
+node --env-file=.env server/index.js
+```
+
+`npm run demo` uses the shell environment. It does not automatically read `.env`. The default model is `openai/gpt-oss-120b`. Without a key, Genie uses local NLP.js and rules. The server defaults to `127.0.0.1:3000` and `.local/twiggy.sqlite`. Override these with `HOST`, `PORT` and `DB_PATH` if needed. Never commit keys, personal addresses or session tokens.
 
 ## Get an MCP test token
 
@@ -122,10 +160,23 @@ The 35 local passes include 17 confirmed simulated orders, 11 expected refusals 
 
 **Five misses** are recorded. Request 5 asks for ten paneer biryanis in Pune with ₹400. No matching local restaurant exists, and ₹40 per portion is below every dataset price. Requests 15 and 29 want chicken biryani in Delhi and Pune. Requests 20 and 34 want desserts in Mumbai and Hyderabad. None has a qualifying open seller. The separate automated ₹2,401 checkout test exercises both approvals. These are the supplied examples, not hidden judge results.
 
+## AI usage log
+
+AI coding assistants, including Codex, generated substantial portions of the frontend, backend, tests and documentation. The entrant supplied the brief and dataset, tried the app, reported problems, requested changes and deployed releases. This log groups the development work by milestone. The optional model inside Genie has a separate role at runtime.
+
+| Date (IST) | AI-assisted work | How it was checked |
+| --- | --- | --- |
+| 23 Dec 2026 | Built the React app, commerce API, MCP tool definitions, simulator and evaluation script. Added Groq tool calling with a local fallback. | Ran the supplied scenarios and exercised the server through an MCP client. |
+| 24 Dec 2026 | Addressed signed-out ordering, location selection, voice input, cart limits and missing browse results. | Browser tests checked the signed-out screen, registration, cart and checkout. API tests covered web and MCP session separation. |
+| 24–26 Dec 2026 | Investigated an incorrect refusal of a Jain, gluten-free meal. Added a catalogue check when the model reports no match. | Mock model tests reproduced the unsupported spice filter and checked that it did not affect later turns. |
+| 27 Dec 2026 | Improved allergy parsing, read-only questions, multi-dish orders, shared cart edits and Explore search. Added scenario tests and a scorecard. | Tested simultaneous additions, interrupted evaluation recovery, desktop and mobile flows, and the deployed MCP tools. |
+
+The [cuisine illustrations](ASSETS.md) were AI-generated. The app uses the supplied catalogue for dish IDs, prices and tags. At runtime, Groq can request a limited set of tools. The server validates cart changes, handles approval and places orders. The local evaluation disables Groq. See [architecture and trade-offs](ARCHITECTURE.md) for details.
+
 ## Deployment and limitations
 
 [Deploy your own copy to Render](https://render.com/deploy?repo=https://github.com/Rudam26/twiggy-genie) using the checked-in [free service configuration](render.yaml). Sign in, review the free plan and approve deployment. Verify **/health**, then repeat the Inspector commands with the HTTPS base URL. Provide judges with the base URL, **/mcp** and the public GitHub URL.
 
-The app uses Express, React, the official MCP TypeScript SDK, SQLite, and an optional **Groq** tool-calling agent (`GROQ_API_KEY`, default model `openai/gpt-oss-120b`) with automatic fallback to the in-process NLP.js classifier. When `GROQ_API_KEY` is set (for example in Render's Environment Variables or a local `.env` — see [.env.example](.env.example)), Genie routes natural-language ordering through Groq using only safe read/cart/preview/track MCP tools; `place_order`, `cancel_order`, diet/allergen checks, budget limits, and confirmation IDs always remain enforced in server code. If no key is set or Groq hits a rate limit, Genie falls back automatically to NLP.js so the app keeps working. Check `/health` to see the active engine (`"ai": "groq"` or `"nlpjs"`). See [architecture](ARCHITECTURE.md) for confirmation boundaries and [assets](ASSETS.md) for generated imagery.
+The app uses Express, React, the official MCP TypeScript SDK, SQLite, and an optional **Groq** tool-calling agent (`GROQ_API_KEY`, default model `openai/gpt-oss-120b`) with automatic fallback to the in-process NLP.js classifier. When `GROQ_API_KEY` is set (see [environment settings](#environment-settings)), Genie can use Groq for eligible requests with read, cart, preview and tracking tools. Server code handles `place_order`, `cancel_order`, diet and allergen checks, budget limits and confirmation IDs. If no key is set or Groq hits a rate limit, Genie falls back automatically to NLP.js so the app keeps working. Check `/health` to see the active engine (`"ai": "groq"` or `"nlpjs"`). See [architecture](ARCHITECTURE.md) for confirmation boundaries and [assets](ASSETS.md) for generated imagery.
 
 By default the local database persists at `.local/twiggy.sqlite`. Set DB_PATH to a persistent file on a single-instance host. Set PORT and HOST if needed. [Render free services](https://render.com/docs/free) can sleep, take time to wake up and lose local files on restart. Use test accounts and demo addresses there. The local demo continues to work without a hosting account.
