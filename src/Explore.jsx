@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { Heart, ChevronRight, Plus, CloudSun, Search, ArrowLeft } from 'lucide-react'
+import { Heart, ChevronRight, Plus, CloudSun, Search, ArrowLeft, Info } from 'lucide-react'
 import { Modal, display } from './Profile.jsx'
 import { CITY_CENTERS } from './MapPicker.jsx'
 import L from 'leaflet'
@@ -28,6 +28,9 @@ async function cityWeather(city, api) {
 export function Explore({ me, api, close, send, Photo, onSave, busy }) {
   const [rows, setRows] = useState(null)
   const [filter, setFilter] = useState('')
+  const [restaurantView, setRestaurantView] = useState(false)
+  const [menuFilter, setMenuFilter] = useState('')
+  const [showCredit, setShowCredit] = useState(false)
   const [diet, setDiet] = useState('')
   const [sort, setSort] = useState('rating')
   const [onlySaved, setOnlySaved] = useState(false)
@@ -46,16 +49,18 @@ export function Explore({ me, api, close, send, Photo, onSave, busy }) {
       .catch(() => {})
   }, [])
   const pin = p.lat == null ? CITY_CENTERS[p.city] : [p.lat, p.lng]
-  const query = filter.toLowerCase().trim()
+  const current = rows?.find((r) => r.id === selected)
+  const query = (current ? menuFilter : filter).trim().toLowerCase()
   const match = (s) => s.toLowerCase().includes(query)
-  const compare = (a, b) => (sort === 'rating' ? b.rating - a.rating : a[sort] - b[sort])
+  const order = current && sort === 'distance' ? 'rating' : sort
+  const compare = (a, b) => (order === 'rating' ? b.rating - a.rating : a[order] - b[order])
   const list = (rows ?? [])
     .flatMap((r) => {
-      const full = match(r.name) || match(r.cuisine)
+      if (current && r.id !== selected) return []
       const dishes = r.dishes
         .filter(
           (d) =>
-            (full || match(d.name)) &&
+            (!current || match(d.name)) &&
             (!diet || (d.veg_type === 'veg' && (diet !== 'jain' || d.jain_friendly))) &&
             (!onlySaved || fav.includes(r.id) || fav.includes(d.id)),
         )
@@ -72,7 +77,30 @@ export function Explore({ me, api, close, send, Photo, onSave, busy }) {
       ]
     })
     .sort((a, b) => Number(b.is_open) - Number(a.is_open) || compare(a, b))
-  const current = rows?.find((r) => r.id === selected)
+  const restaurants = current ? [] : list.filter((r) => match(r.name) || match(r.cuisine))
+  const dishes =
+    current || !query
+      ? []
+      : list
+          .flatMap((r) =>
+            r.dishes.filter((d) => match(d.name)).map((d) => ({ dish: d, restaurant: r })),
+          )
+          .sort(
+            (a, b) =>
+              Number(b.restaurant.is_open) - Number(a.restaurant.is_open) ||
+              (sort === 'distance' ? compare(a.restaurant, b.restaurant) : compare(a.dish, b.dish)),
+          )
+  const mixed = dishes.length > 0 && restaurants.length > 0
+  const showDishes = dishes.length > 0 && (!mixed || !restaurantView)
+  function openMenu(r) {
+    setMenuFilter('')
+    select(r.id)
+  }
+  function search(value) {
+    if (current) return setMenuFilter(value)
+    setRestaurantView(false)
+    setFilter(value)
+  }
   const variants = new Map()
   for (const d of list.find((r) => r.id === selected)?.dishes ?? []) {
     if (!variants.has(d.name)) variants.set(d.name, [])
@@ -113,11 +141,47 @@ export function Explore({ me, api, close, send, Photo, onSave, busy }) {
       </button>
     )
   }
+  function dishRow(d, r, variant = false) {
+    const overBudget = me.cart.restaurant?.id === r.id && me.cart.total + d.price > me.cart.budget
+    const reason = !r.is_open ? 'Closed' : overBudget ? 'Over remaining budget' : 'Add to cart'
+    return (
+      <div className="listing row" key={d.id}>
+        <div className="grow">
+          <strong>{variant ? 'Option ' + d.id : d.name}</strong>
+          {!current && (
+            <button className="link dish-restaurant" onClick={() => openMenu(r)}>
+              {r.name} · {r.distance.toFixed(1)} km <ChevronRight size={13} />
+            </button>
+          )}
+          <small>
+            ₹{d.price} · {r.is_open ? d.eta_minutes + ' min' : 'Closed'} · ★ {d.rating}
+            {(variant || !current) && ' · ' + d.prep_minutes + ' min prep'}
+          </small>
+          <small>
+            {d.veg_type} · Spice {d.spice_level}/5 {d.jain_friendly ? ' · Jain' : ''}
+          </small>
+          <small>
+            {d.allergens.length ? d.allergens.map(display).join(', ') : 'No allergens listed'}
+          </small>
+        </div>
+        {heart(d)}
+        <button
+          className="icon add-dish"
+          disabled={busy || !r.is_open || overBudget}
+          title={reason}
+          aria-label={'Add ' + d.name + (current ? '' : ' from ' + r.name)}
+          onClick={() => send('Add ' + d.name, { restaurant_id: r.id, dish_id: d.id, quantity: 1 })}
+        >
+          <Plus size={18} />
+        </button>
+      </div>
+    )
+  }
   return (
     <Modal title={current?.name ?? 'Explore ' + p.city} close={close}>
       {current && (
-        <button className="link" onClick={() => select('')}>
-          <ArrowLeft size={15} /> All restaurants
+        <button autoFocus className="link" onClick={() => select('')}>
+          <ArrowLeft size={15} /> {filter.trim() ? 'Back to results' : 'All restaurants'}
         </button>
       )}
       {error && <div role="alert">{error}</div>}
@@ -128,10 +192,10 @@ export function Explore({ me, api, close, send, Photo, onSave, busy }) {
             <Search size={17} />
             <input
               type="search"
-              value={filter}
-              aria-label="Search menus"
-              placeholder="Search a dish, cuisine or restaurant"
-              onChange={(e) => setFilter(e.target.value)}
+              value={current ? menuFilter : filter}
+              aria-label={current ? 'Search this menu' : 'Search menus'}
+              placeholder={current ? 'Search this menu' : 'Search restaurants, dishes or cuisines'}
+              onChange={(e) => search(e.target.value)}
             />
           </div>
           <div className="browse-controls">
@@ -140,7 +204,7 @@ export function Explore({ me, api, close, send, Photo, onSave, busy }) {
               <option value="veg">Veg</option>
               <option value="jain">Jain</option>
             </select>
-            <select aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value)}>
+            <select aria-label="Sort by" value={order} onChange={(e) => setSort(e.target.value)}>
               <option value="rating">Top rated</option>
               <option value="price">Lowest price</option>
               <option value="eta_minutes">Fastest</option>
@@ -157,19 +221,39 @@ export function Explore({ me, api, close, send, Photo, onSave, busy }) {
           {!current && !query && !onlySaved && (
             <>
               {usual && (
-                <button className="link suggestion" onClick={() => setFilter(usual)}>
+                <button className="link suggestion" onClick={() => search(usual)}>
                   From your orders · {usual} <ChevronRight size={14} />
                 </button>
               )}
               {idea && (
                 <div className="forecast">
-                  <button onClick={() => setFilter(idea.name)}>
+                  <button onClick={() => search(idea.name)}>
                     <CloudSun size={19} />
                     {weather.temperature}°C{weather.wet ? ' · Rain' : ''} · Try {idea.name}
                   </button>
-                  <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">
-                    Open-Meteo
+                  <a
+                    className="weather-info"
+                    aria-label="Weather details"
+                    href="#weather-credit"
+                    aria-expanded={showCredit}
+                    aria-controls="weather-credit"
+                    onClick={(e) => {
+                      e.preventDefault()
+                      setShowCredit(!showCredit)
+                    }}
+                  >
+                    <Info size={16} />
                   </a>
+                  <small id="weather-credit" hidden={!showCredit}>
+                    City-centre weather from Open-Meteo, rounded to the nearest degree.{' '}
+                    <a
+                      href="https://creativecommons.org/licenses/by/4.0/"
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      CC BY 4.0
+                    </a>
+                  </small>
                 </div>
               )}
             </>
@@ -178,16 +262,29 @@ export function Explore({ me, api, close, send, Photo, onSave, busy }) {
             Menus respect your diet, allergies and budget. Distances are from{' '}
             {p.lat == null ? 'the city centre' : 'your pin'}.
           </small>
-          {!current &&
-            list.map((r) => (
+          {mixed && (
+            <div className="result-switch" role="group" aria-label="Search results">
+              <button aria-pressed={showDishes} onClick={() => setRestaurantView(false)}>
+                Dishes · {dishes.length}
+              </button>
+              <button aria-pressed={!showDishes} onClick={() => setRestaurantView(true)}>
+                Restaurants · {restaurants.length}
+              </button>
+            </div>
+          )}
+          {showDishes && (
+            <section className="dish-results">
+              {!mixed && <h3>Matching dishes · {dishes.length}</h3>}
+              {dishes.map(({ dish, restaurant }) => dishRow(dish, restaurant))}
+            </section>
+          )}
+          {query && !mixed && restaurants.length > 0 && (
+            <h3 className="restaurant-results">Restaurants · {restaurants.length}</h3>
+          )}
+          {!showDishes &&
+            restaurants.map((r) => (
               <div key={r.id} className="listing row">
-                <button
-                  className="restaurant-pick"
-                  onClick={() => {
-                    select(r.id)
-                    if (sort === 'distance') setSort('rating')
-                  }}
-                >
+                <button className="restaurant-pick" onClick={() => openMenu(r)}>
                   <Photo name={r.cuisine} />
                   <span>
                     <strong>{r.name}</strong>
@@ -221,56 +318,12 @@ export function Explore({ me, api, close, send, Photo, onSave, busy }) {
                       {name} · {group.length} choices
                     </h4>
                   )}
-                  {group.map((d) => (
-                    <div className="listing row" key={d.id}>
-                      <div className="grow">
-                        <strong>{group.length > 1 ? 'Option ' + d.id : d.name}</strong>
-                        <small>
-                          ₹{d.price} · {d.eta_minutes} min · ★ {d.rating}
-                          {group.length > 1 && ' · ' + d.prep_minutes + ' min prep'}
-                        </small>
-                        <small>
-                          {d.veg_type} · Spice {d.spice_level}/5 {d.jain_friendly ? ' · Jain' : ''}
-                        </small>
-                        <small>
-                          {d.allergens.length
-                            ? d.allergens.map(display).join(', ')
-                            : 'No allergens listed'}
-                        </small>
-                      </div>
-                      {heart(d)}
-                      <button
-                        className="icon add-dish"
-                        disabled={
-                          busy ||
-                          !current.is_open ||
-                          (me.cart.restaurant?.id === selected &&
-                            me.cart.total + d.price > me.cart.budget)
-                        }
-                        title={
-                          me.cart.restaurant?.id === selected &&
-                          me.cart.total + d.price > me.cart.budget
-                            ? 'Over remaining budget'
-                            : 'Add to cart'
-                        }
-                        aria-label={'Add ' + d.name}
-                        onClick={() =>
-                          send('Add ' + d.name, {
-                            restaurant_id: current.id,
-                            dish_id: d.id,
-                            quantity: 1,
-                          })
-                        }
-                      >
-                        <Plus size={18} />
-                      </button>
-                    </div>
-                  ))}
+                  {group.map((d) => dishRow(d, current, group.length > 1))}
                 </section>
               ))}
             </>
           )}
-          {(!list.length || (current && !list.some((r) => r.id === selected))) && (
+          {(current ? !variants.size : !restaurants.length && !dishes.length) && (
             <p>
               {onlySaved
                 ? 'No matching favourites. Tap a heart to save a dish or restaurant.'

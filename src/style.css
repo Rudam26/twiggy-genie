@@ -1387,25 +1387,74 @@ div[role='alert'] {
 .dialog:has(.finder) {
   width: min(540px, 100%);
 }
+.result-switch {
+  display: flex;
+  background: #f6f3f0;
+  border-radius: 12px;
+  padding: 4px;
+  margin: 12px 0;
+}
+.result-switch button {
+  flex: 1;
+  padding: 9px 0;
+  font-size: 13px;
+  border-radius: 9px;
+}
+.result-switch button[aria-pressed='true'] {
+  background: white;
+  color: #b83a10;
+  box-shadow: 0 1px 4px #3623111a;
+}
+.dish-results h3,
+.restaurant-results {
+  font-size: 16px;
+  margin: 18px 0 8px;
+}
+.dish-restaurant {
+  color: #b83a10;
+  text-align: left;
+  margin-bottom: 4px;
+  gap: 2px;
+}
 .forecast {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 12px;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px;
   background: #fff3e7;
   border-radius: 12px;
   margin: 10px 0;
 }
 .forecast button {
+  flex: 1;
+  justify-content: flex-start;
   font-size: 13px;
   color: #92340b;
   text-align: left;
 }
-.forecast a {
-  font-size: 11px;
+.weather-info {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
   color: #805d48;
-  white-space: nowrap;
+}
+.weather-info:hover,
+.weather-info[aria-expanded='true'] {
+  background: #ffe3ca;
+}
+#weather-credit {
+  flex-basis: 100%;
+  padding: 0 4px 4px;
+  font-size: 12px;
+}
+#weather-credit[hidden] {
+  display: none;
+}
+#weather-credit a {
+  color: inherit;
 }
 .delivery {
   border-radius: 15px;
